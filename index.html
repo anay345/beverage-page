@@ -803,8 +803,8 @@
       <div class="column is-half"><div class="finding"><span class="num">183&nbsp;&rarr;&nbsp;192</span><p><b>Fusion still matters.</b> On the same episodes it turns 9 single-frame U-Net failures into successes and breaks none.</p></div></div>
       <div class="column is-half"><div class="finding"><span class="num">0.950&nbsp;vs&nbsp;0.915</span><p><b>Multi-view helps a single frame.</b> Without fusion the multi-view model (D) wins 8 episodes the U-Net loses and loses 1.
         With fusion the two are level (0.955 vs 0.960).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">&plusmn;3&nbsp;points</span><p><b>The rows are tied.</b> At 200 episodes the intervals overlap, so we do not claim the model beats ground truth.
-        Perception is no longer the limiting part at this range; the planner is.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.960&nbsp;vs&nbsp;0.735</span><p><b>A blind robot gets far on this test.</b> Fed black images it still reaches 0.735 (fused) of these goals, since a visible goal is usually almost straight ahead.
+        The model adds 45 goals (47 wins / 2 losses) and doubles the collision-free runs (144 vs 72). The model and ground-truth rows are tied within &plusmn;3 points.</p></div></div>
     </div>
 
     <h4 class="title is-5">Goals 4&ndash;8&nbsp;m away, same 200 minival episodes for every row</h4>
@@ -822,10 +822,13 @@
           <tr class="group"><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R1</td><td>.950 [.91, .97]</td><td>.942</td><td>146</td><td>7 / 3</td></tr>
           <tr><td><b>Ours (DA3 multi-view, D) + fusion</b></td><td>RGB</td><td>R1</td><td>.955 [.92, .98]</td><td>.946</td><td>149</td><td>6 / 3</td></tr>
           <tr><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R5 A*</td><td>.935 [.89, .96]</td><td>.924</td><td>166</td><td>9 / 4</td></tr>
+          <tr class="group"><td>Blind control: U-Net fed black images</td><td>none</td><td>R1</td><td>.855 [.80, .90]</td><td>.841</td><td>52</td><td>29 / 0</td></tr>
+          <tr><td>Blind control: U-Net fed black images + fusion</td><td>none</td><td>R1</td><td>.735 [.67, .79]</td><td>.725</td><td>72</td><td>53 / 0</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="table-note">Goals 1.5&ndash;4&nbsp;m away (200 episodes): amodal labels .990, visible labels .985, U-Net .980, U-Net + fusion .985, U-Net R5 A* .970.
+    <p class="table-note">Blind control: every camera image is replaced by a black one, so the robot knows only the goal's direction; success alone therefore overstates perception on this test, and collisions separate the methods better.
+      Goals 1.5&ndash;4&nbsp;m away (200 episodes): amodal labels .990, visible labels .985, U-Net .980, U-Net + fusion .985, U-Net R5 A* .970.
       Paired, far goals: U-Net + fusion vs amodal labels 11 wins / 3 losses; vs single-frame U-Net 9 / 0; multi-view vs U-Net single frame 8 / 1, fused 1 / 2.
       The amodal-label row fails mostly on "no local plan": with a complete map the straight-line target can fall inside an obstacle and the planner has no rule
       for choosing another (we have not checked every such episode). These episodes are mostly direct: the shortest path is on average 4.5% longer than the
