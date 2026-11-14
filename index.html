@@ -42,6 +42,9 @@
         <a href="#stage3" class="button is-link is-rounded">
           <span class="icon"><i class="fas fa-brain"></i></span><span>Post mid-eval: learned model</span>
         </a>
+        <a href="#mapfree" class="button is-link is-rounded">
+          <span class="icon"><i class="fas fa-map-marker-alt"></i></span><span>New: map-free navigation</span>
+        </a>
         <span class="button is-dark is-rounded" disabled title="The code repository is private for now">
           <span class="icon"><i class="fab fa-github"></i></span><span>Code (coming soon)</span>
         </span>
@@ -625,6 +628,8 @@
         </tbody>
       </table>
     </div>
+    <p class="table-note"><b>These runs are route-guided</b> (the subgoal comes from the simulator's shortest route, goals anywhere on the floor).
+      The map-free version, with visible goals and no route, is in <a href="#mapfree">Map-free navigation</a>.</p>
     <p class="table-note">Fusion: log-odds accumulation of the predicted R1 with exact odometry. Coll.: share of episodes with at least one collision.
       Every failure of our model is a step-budget timeout (the robot runs out of steps before reaching the goal), the failure mode we traced to
       turning in place with single-frame maps. Paired comparisons (same episodes): ours + fusion vs exact visible depth 39 wins / 5 losses; vs privileged labels 8 / 19.
@@ -767,6 +772,116 @@
   </div>
 </section>
 
+<!-- Map-free navigation -->
+<section class="section alt" id="mapfree">
+  <div class="container is-max-desktop">
+    <span class="update-tag">Update, November 2026</span>
+    <h2 class="title is-3">Map-free navigation to a visible waypoint</h2>
+    <div class="content has-text-justified">
+      <p>The closed-loop numbers above are <b>route-guided</b>: the robot followed the simulator's shortest route as a chain of
+        subgoals, and goals could be anywhere on the floor. That measures map quality, but it is not the problem statement, which is to
+        <i>navigate to a visible waypoint using a BEV map generated in real time, without a pre-built or pre-loaded map</i>.
+        This section reruns the closed loop under exactly those rules.</p>
+      <ul>
+        <li><b>Visible waypoint:</b> a goal is accepted only if its floor point lies inside the first camera image and nothing stands in front of it.
+          The robot gets it as a relative position, nothing more.</li>
+        <li><b>No pre-loaded map:</b> the fused map starts as a blank 40&nbsp;m grid centred on the start. The pathfinder never steers:
+          the subgoal is the goal itself, or the straight line to it clipped at the edge of the egocentric grid.</li>
+        <li><b>Real time:</b> every step the newest image goes through the network and is fused before the next action is chosen.</li>
+        <li>The pathfinder is used only outside the robot: to discard unreachable goals and to score SPL.</li>
+      </ul>
+    </div>
+    <div class="columns is-centered"><div class="column is-10">
+      <video poster="static/videos/mapfree/00800_ep0.jpg" controls muted loop playsinline preload="metadata"><source src="static/videos/mapfree/00800_ep0.mp4" type="video/mp4"></video>
+      <p class="tab-caption">One episode. Left: the camera, the only sensor, with the goal circled. Middle: the BEV the model predicts from RGB, fused over time,
+        with the local plan. Right: the map the robot has built so far, starting blank. No ground-truth map is shown or used.</p>
+    </div></div>
+
+    <div class="findings columns is-multiline">
+      <div class="column is-half"><div class="finding"><span class="num">0.960</span><p><b>RGB only, no map.</b> The U-Net with fusion reaches 192 of 200 goals 4&ndash;8&nbsp;m away (SPL 0.952),
+        level with every ground-truth map source on the same episodes.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">183&nbsp;&rarr;&nbsp;192</span><p><b>Fusion still matters.</b> On the same episodes it turns 9 single-frame U-Net failures into successes and breaks none.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.950&nbsp;vs&nbsp;0.915</span><p><b>Multi-view helps a single frame.</b> Without fusion the multi-view model (D) wins 8 episodes the U-Net loses and loses 1.
+        With fusion the two are level (0.955 vs 0.960).</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">&plusmn;3&nbsp;points</span><p><b>The rows are tied.</b> At 200 episodes the intervals overlap, so we do not claim the model beats ground truth.
+        Perception is no longer the limiting part at this range; the planner is.</p></div></div>
+    </div>
+
+    <h4 class="title is-5">Goals 4&ndash;8&nbsp;m away, same 200 minival episodes for every row</h4>
+    <div class="table-container">
+      <table class="table is-fullwidth is-hoverable is-narrow results-table">
+        <thead><tr><th>Map source</th><th>Input</th><th>Planner</th><th>Success [95% CI]</th><th>SPL</th><th>Episodes with no collision</th><th>Failures (step budget / no plan)</th></tr></thead>
+        <tbody>
+          <tr><td>Amodal labels (privileged)</td><td>simulator</td><td>R1</td><td>.920 [.87, .95]</td><td>.911</td><td>166</td><td>6 / 10</td></tr>
+          <tr><td>Visible labels</td><td>RGB-D</td><td>R1</td><td>.925 [.88, .95]</td><td>.897</td><td>151</td><td>15 / 0</td></tr>
+          <tr><td>Visible labels + fusion</td><td>RGB-D</td><td>R1</td><td>.930 [.89, .96]</td><td>.919</td><td>166</td><td>12 / 2</td></tr>
+          <tr><td>3D point cloud from depth</td><td>RGB-D</td><td>R1</td><td>.940 [.90, .97]</td><td>.931</td><td>134</td><td>12 / 0</td></tr>
+          <tr class="group"><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R1</td><td>.915 [.87, .95]</td><td>.908</td><td>144</td><td>13 / 4</td></tr>
+          <tr><td><b>Ours (U-Net) + fusion</b></td><td>RGB</td><td>R1</td><td class="best">.960 [.92, .98]</td><td>.952</td><td>144</td><td>3 / 5</td></tr>
+          <tr><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R5 A*</td><td>.925 [.88, .95]</td><td>.915</td><td>168</td><td>14 / 1</td></tr>
+          <tr class="group"><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R1</td><td>.950 [.91, .97]</td><td>.942</td><td>146</td><td>7 / 3</td></tr>
+          <tr><td><b>Ours (DA3 multi-view, D) + fusion</b></td><td>RGB</td><td>R1</td><td>.955 [.92, .98]</td><td>.946</td><td>149</td><td>6 / 3</td></tr>
+          <tr><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R5 A*</td><td>.935 [.89, .96]</td><td>.924</td><td>166</td><td>9 / 4</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">Goals 1.5&ndash;4&nbsp;m away (200 episodes): amodal labels .990, visible labels .985, U-Net .980, U-Net + fusion .985, U-Net R5 A* .970.
+      Paired, far goals: U-Net + fusion vs amodal labels 11 wins / 3 losses; vs single-frame U-Net 9 / 0; multi-view vs U-Net single frame 8 / 1, fused 1 / 2.
+      The amodal-label row fails mostly on "no local plan": with a complete map the straight-line target can fall inside an obstacle and the planner has no rule
+      for choosing another (we have not checked every such episode). These episodes are mostly direct: the shortest path is on average 4.5% longer than the
+      straight line and 1 episode in 10 needs a detour above 5%, so this measures driving to something in view, not exploration.</p>
+
+    <h3 class="title is-4">Click-to-go</h3>
+    <div class="content has-text-justified">
+      <p>The viewer now takes a click on the <b>camera image</b>: with a level camera 0.8&nbsp;m above a flat floor, a pixel below the horizon fixes one floor point,
+        so the click needs no depth and no map. The robot drives there map-free, and a new click during the drive retargets it. In these recordings the clicks are scripted
+        (a random floor pixel 3&ndash;7&nbsp;m away) and go through the same command as a mouse click; the robot's map is wiped at every click. 16 of 16 clicked points were reached.</p>
+    </div>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/mapfree/click_00800.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00800.mp4" type="video/mp4"></video><p class="video-label">Scene 00800: four clicks</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/click_00805.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00805.mp4" type="video/mp4"></video><p class="video-label">Scene 00805: four clicks</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/click_00808.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00808.mp4" type="video/mp4"></video><p class="video-label">Scene 00808: four clicks</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/click_00802.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00802.mp4" type="video/mp4"></video><p class="video-label">Scene 00802: four clicks</p></div>
+    </div>
+
+    <h3 class="title is-4">Odometry</h3>
+    <div class="content has-text-justified">
+      <p>Fusion and the goal direction depend on the robot knowing its own motion. Six episodes rerun three ways: exact odometry 6 / 6; dead reckoning
+        (counting its own commands, no motion sensor) 6 / 6, identical runs, because simulator actions are exact unless the robot collides; noisy odometry
+        (2&nbsp;cm and 1&deg; per step) 3 / 6, the failures being near misses 0.2&ndash;0.4&nbsp;m from the goal. Six episodes are a demonstration, not a measurement:
+        the goal is fixed once as a relative position and drifts with the pose estimate.</p>
+    </div>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/mapfree/cmp_00808_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/cmp_00808_ep0.mp4" type="video/mp4"></video><p class="video-label">Scene 00808: noisy odometry stops 0.4 m short</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/cmp_00800_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/cmp_00800_ep0.mp4" type="video/mp4"></video><p class="video-label">Scene 00800</p></div>
+    </div>
+    <p class="tab-caption">Top to bottom in each video: exact, noisy, dead reckoning. Blue is the true path, orange where the robot believes it went.</p>
+
+    <h3 class="title is-4">More episodes</h3>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/mapfree/00805_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00805_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00805</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/00808_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00808_ep1.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00808</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/00803_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00803_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00803</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/00806_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00806_ep1.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00806</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/00809_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00809_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00809</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/mv_00800_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/mv_00800_ep0.mp4" type="video/mp4"></video><p class="video-label ok">DA3 multi-view + fusion, 00800</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/mv_00805_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/mv_00805_ep1.mp4" type="video/mp4"></video><p class="video-label ok">DA3 multi-view + fusion, 00805</p></div>
+    </div>
+
+    <h3 class="title is-4">Failures</h3>
+    <div class="content has-text-justified">
+      <p>Four of the eight failures of the fused U-Net, replayed from the evaluation. Two kinds: an obstacle the model misses (usually low furniture), which the robot
+        pushes against until the step budget runs out, and a floor the model takes for an obstacle (the checkerboard tiles of 00803), which leaves no plan.</p>
+    </div>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/mapfree/fail_00805_ep18.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00805_ep18.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: goal in view 4.3 m away, 490 collisions</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/fail_00800_ep16.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00800_ep16.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: 220 collisions</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/fail_00806_ep10.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00806_ep10.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: 472 collisions</p></div>
+      <div class="column is-half"><video poster="static/videos/mapfree/fail_00803_ep5.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00803_ep5.mp4" type="video/mp4"></video><p class="video-label fail">False obstacle: checkerboard floor, no plan</p></div>
+    </div>
+  </div>
+</section>
+
 <!-- Tools -->
 <section class="section alt">
   <div class="container is-max-desktop">
@@ -775,7 +890,7 @@
       <div class="column">
         <h2 class="title is-4">One viewer for everything</h2>
         <div class="content">
-          <p>A browser-based viewer drives the robot live in any scene (WASD), shows every representation from every source
+          <p>A browser-based viewer drives the robot live in any scene (WASD), sends it to a floor point clicked in the camera image, shows every representation from every source
             (ground truth, LiDAR, pseudo-LiDAR, noisy, fused, model), plans on the whole floor or drives the closed loop, and
             browses generated frames and result files.</p>
         </div>
