@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="BEVerage: which bird's-eye-view map should a single-camera indoor robot predict? Seven candidate representations, an oracle noise study and closed-loop evaluation in Habitat.">
+  <meta name="description" content="BEVerage: which bird's-eye-view map should a single-camera indoor robot predict? Seven candidate representations, an oracle noise study, and RGB-only navigation to a goal object from nine frames, evaluated in Habitat.">
   <meta name="keywords" content="BEV, bird's-eye view, monocular, indoor navigation, local planning, Habitat, HM3D">
   <title>BEVerage</title>
 
@@ -39,11 +39,8 @@
         <a href="#videos" class="button is-dark is-rounded">
           <span class="icon"><i class="fas fa-film"></i></span><span>Videos</span>
         </a>
-        <a href="#stage3" class="button is-link is-rounded">
-          <span class="icon"><i class="fas fa-brain"></i></span><span>Post mid-eval: learned model</span>
-        </a>
-        <a href="#mapfree" class="button is-link is-rounded">
-          <span class="icon"><i class="fas fa-map-marker-alt"></i></span><span>New: map-free navigation</span>
+        <a href="#final" class="button is-link is-rounded">
+          <span class="icon"><i class="fas fa-route"></i></span><span>Final: RGB-only navigation to a goal object</span>
         </a>
         <span class="button is-dark is-rounded" disabled title="The code repository is private for now">
           <span class="icon"><i class="fab fa-github"></i></span><span>Code (coming soon)</span>
@@ -99,8 +96,14 @@
             navmesh ceiling. Under controlled noise the planner matters as much as the map: binary occupancy
             collapses at 2% flipped cells, the clearance field stays robust to grown obstacles, and smooth fields
             survive their own noise only when a search-based planner consumes them. Single-frame visible labels
-            lose 23&ndash;40 points for <i>every</i> representation, while fusing over time recovers most of the gap,
-            the strongest evidence so far that the Stage&nbsp;3 predictor must be amodal.
+            lose 23&ndash;40 points for <i>every</i> representation, while fusing over time recovers most of the gap.
+          </p>
+          <p>
+            <b>Final update.</b> From <b>nine RGB frames</b> and a goal pixel on an object, with no depth sensor, no odometry and no motion model,
+            our network predicts the occupancy map and the goal's footprint; a classical planner computes the path. A frozen Depth Anything 3 encoder
+            gives depth and poses up to scale, a floor-plane fit from the known camera height makes them metric, and joint training cuts the pose error
+            from 0.19 to 0.06&nbsp;m. Driving in Habitat on four unseen test scenes, it reaches the goal object in 78% of episodes (SPL 0.64), against
+            93% (SPL 0.78) on the ground-truth map and SPL 0.37 without a map (<a href="#final">results</a>).
           </p>
         </div>
       </div>
@@ -411,476 +414,248 @@
   </div>
 </section>
 
-<!-- Post mid-evaluation: Stage 3 -->
-<section class="section" id="stage3">
+<!-- Final: RGB-only navigation to a goal object (mvctg) -->
+<section class="section" id="final">
   <div class="container is-max-desktop">
-    <p class="update-tag">Post mid-evaluation update &middot; November 2026</p>
-    <h2 class="title is-3">Stage 3: learning the map from one RGB image</h2>
+    <p class="update-tag">Final update &middot; December 2026</p>
+    <h2 class="title is-3">From nine RGB frames to a navigable map: driving to a goal object</h2>
     <div class="content has-text-justified">
-      <p>After the mid evaluation we trained a monocular predictor that turns one RGB frame into R1 (occupancy), R2 (height bands)
-        and R5 (clearance) on the robot's 4&nbsp;m egocentric grid, and plugged it into the same planners and the same minival episodes
-        as every other source. We predict these three because a single image can actually determine them. R4, R6 and R7
-        depend on the goal and on rooms the camera cannot see, so the planners derive them from the predicted maps instead.</p>
-      <p><b>Data.</b> 60 HM3D v0.2 training scenes (200 frames each) and 8 validation scenes (100 each), plus our earlier local scenes:
-        12,603 training and 795 validation frames, split by scene. The 10 minival scenes (00800&ndash;00809) are never trained on; they remain the test set.
-        <b>Training.</b> AdamW (lr 3&times;10<sup>&minus;4</sup>, weight decay 10<sup>&minus;4</sup>), one-cycle schedule, 20 epochs, batch 16, horizontal flips and colour jitter,
-        ImageNet-pretrained ResNet-50, depth-bin supervision from the depth sensor (training only). One Kaggle T4 per model.</p>
-      <p><b>Depth Anything 3 runs.</b> Architectures C and D below swap the ResNet for Depth Anything 3 Small (DA3, Apache-2.0), fine-tuned at
-        a tenth of the learning rate, with gradient clipping at 1.0; same data and losses. C trains 20 epochs with batch 16; D trains 12 epochs with batch 8,
-        since every sample carries three images.</p>
+      <p>After the mid evaluation we went back to the problem statement. The robot gets a short burst of <b>RGB frames</b> as it moves (nine views),
+        and a <b>goal pixel</b> clicked on an object in the last one. From these alone it must build a bird's-eye-view map, plan a path to the object
+        and drive there. At test time it has no depth sensor, no camera poses, no odometry and no pre-built map. The method also uses <b>no motion model</b>:
+        nothing about how this robot moves, so the same network works for any platform that carries the camera.</p>
+      <p>Our earlier learned models (Lift-Splat, U-Net, Depth Anything 3) predicted a map from one frame and fused it with exact odometry. That is a different problem,
+        and those results have been removed from this page. Everything below is new.</p>
     </div>
 
-    <h3 class="title is-4">Architectures</h3>
-    <p class="arch-label"><b>A. Baseline Lift-Splat</b> (11.9M parameters)</p>
+    <div class="columns">
+      <div class="column">
+        <div class="content">
+          <ul>
+            <li><b>Input:</b> 9 RGB views (640&times;480, 90&deg; HFOV, camera 0.88&nbsp;m high, level) from a short traversal, plus one goal pixel on an object in view 9.</li>
+            <li><b>Output:</b> occupancy (free / occupied / unknown) and the goal object's footprint on a 12.8&nbsp;&times;&nbsp;12.8&nbsp;m grid at 5&nbsp;cm, anchored at the robot's pose at view 1 (9.6&nbsp;m ahead, 3.2&nbsp;m behind, 6.4&nbsp;m to each side).</li>
+            <li><b>Planning:</b> a classical planner turns the two maps into a cost-to-go field and a path. A perfect map gives exactly the ground-truth cost-to-go.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="column">
+        <div class="content">
+          <ul>
+            <li><b>Data:</b> a robot driven through annotated HM3D scenes in Habitat, cut into 9-frame chunks; the goal is an object visible in the last frame.
+              Train: 1,794 chunks from 28 scenes. Validation: 261 chunks from 4 scenes. <b>Test: 150 chunks from 4 scenes</b> (00800, 00802, 00803, 00808) that training never sees.</li>
+            <li><b>Supervision only:</b> depth, poses and maps from the simulator are training targets, never inputs.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="title is-4">Architecture</h3>
     <figure class="arch">
-      <svg viewBox="0 0 1100 200" role="img" aria-label="Baseline Lift-Splat architecture">
-        <defs>
-          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker>
-        </defs>
+      <svg viewBox="0 0 1100 290" role="img" aria-label="Pipeline: nine RGB views and a goal pixel, through a frozen Depth Anything 3 encoder, scale fit, depth, pose and goal-mask heads, lift-splat to BEV, a U-Net, map heads and a classical planner">
+        <defs><marker id="ahf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
         <g font-family="Noto Sans, sans-serif" font-size="12" text-anchor="middle" fill="#1f2328">
-          <rect x="10" y="40" width="120" height="96" rx="8" class="b-img" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
-          <text x="70" y="70" font-weight="700">RGB image</text><text x="70" y="90">240 &#215; 320</text><text x="70" y="108">one frame</text>
-          <rect x="160" y="40" width="130" height="96" rx="8" class="b-img" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
-          <text x="225" y="66" font-weight="700">ResNet-50</text><text x="225" y="84">layers 1&#8211;3</text><text x="225" y="102">stride 16</text><text x="225" y="120">15 &#215; 20 &#215; 1024</text>
-          <rect x="320" y="40" width="140" height="96" rx="8" class="b-depth" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="390" y="66" font-weight="700">Depth + context</text><text x="390" y="84">48 depth bins</text><text x="390" y="102">0.25&#8211;5 m</text><text x="390" y="120">64 context ch.</text>
-          <rect x="490" y="40" width="130" height="96" rx="8" class="b-depth" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="555" y="70" font-weight="700">Lift</text><text x="555" y="90">p(depth) &#8855; context</text><text x="555" y="108">camera frustum</text>
-          <rect x="650" y="40" width="140" height="96" rx="8" class="b-bev" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="720" y="66" font-weight="700">Splat</text><text x="720" y="84">3 height bands</text><text x="720" y="102">80 &#215; 80 grid, 5 cm</text><text x="720" y="120">+ goal channels</text>
-          <rect x="820" y="40" width="140" height="96" rx="8" class="b-bev" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="890" y="66" font-weight="700">BEV encoder</text><text x="890" y="84">dilated residual</text><text x="890" y="102">dil. 1, 2, 4, 8, 1</text><text x="890" y="120">96 ch, RF &#8776; 3.3 m</text>
-          <rect x="990" y="22" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="47">R1 occupancy</text>
-          <rect x="990" y="68" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="93">R2 bands</text>
-          <rect x="990" y="114" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="139">R5 clearance</text>
-          <g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ah)">
-            <path d="M130,88 H158"/><path d="M290,88 H318"/><path d="M460,88 H488"/><path d="M620,88 H648"/><path d="M790,88 H818"/>
-            <path d="M960,88 H975 V42 H988"/><path d="M960,88 H988"/><path d="M960,88 H975 V134 H988"/>
+          <rect x="10" y="30" width="115" height="110" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
+          <text x="67" y="58" font-weight="700">9 RGB views</text><text x="67" y="78">240 &#215; 320</text><text x="67" y="96">+ goal pixel</text><text x="67" y="114">(u, v) on view 9</text>
+          <rect x="145" y="30" width="150" height="110" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
+          <text x="220" y="54" font-weight="700">DA3-Small (frozen)</text><text x="220" y="74">one 9-view pass,</text><text x="220" y="92">cross-view attention</text><text x="220" y="110">tokens, rel. depth,</text><text x="220" y="128">rel. camera poses</text>
+          <rect x="315" y="30" width="170" height="110" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
+          <text x="400" y="54" font-weight="700">Per-view heads</text><text x="400" y="74">depth: 64 bins to 10 m</text><text x="400" y="92">context: 64 ch</text><text x="400" y="110">pose: DA3 pose</text><text x="400" y="128">+ learned residual</text>
+          <rect x="505" y="30" width="150" height="110" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
+          <text x="580" y="54" font-weight="700">Lift + splat</text><text x="580" y="74">all 9 views lifted</text><text x="580" y="92">into view 1's frame</text><text x="580" y="110">3 height bands + goal</text><text x="580" y="128">202 ch, 128&#178; @ 10 cm</text>
+          <rect x="675" y="30" width="130" height="110" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
+          <text x="740" y="62" font-weight="700">BEV U-Net</text><text x="740" y="82">128&#178; &#8594; 16&#178; &#8594; 256&#178;</text><text x="740" y="100">skip connections</text><text x="740" y="118">output @ 5 cm</text>
+          <rect x="825" y="30" width="110" height="50" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="880" y="52" font-weight="700">occupancy</text><text x="880" y="70" font-size="11">3 classes</text>
+          <rect x="825" y="90" width="110" height="50" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="880" y="112" font-weight="700">goal footprint</text><text x="880" y="130" font-size="11">256 &#215; 256</text>
+          <rect x="955" y="30" width="135" height="110" rx="8" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.4"/>
+          <text x="1022" y="54" font-weight="700">Classical planner</text><text x="1022" y="74">0.2 m clearance,</text><text x="1022" y="92">goal region 0.6 m,</text><text x="1022" y="110">cost-to-go &#8594; path</text><text x="1022" y="128" font-size="11">no parameters</text>
+          <rect x="145" y="168" width="150" height="72" rx="8" fill="#f6f8fa" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
+          <text x="220" y="187" font-weight="700">Floor scale fit</text><text x="220" y="204" font-size="11">camera height 0.88 m</text><text x="220" y="219" font-size="11">&#8594; metric scale per chunk</text><text x="220" y="234" font-size="11">no learning</text>
+          <rect x="315" y="168" width="170" height="62" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
+          <text x="400" y="188" font-weight="700">SAM ViT-B goal mask</text><text x="400" y="205" font-size="11">prompted by the goal pixel</text><text x="400" y="220" font-size="11">on view 9 (top mask)</text>
+          <g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ahf)">
+            <path d="M125,85 H143"/><path d="M295,85 H313"/><path d="M485,85 H503"/><path d="M655,85 H673"/>
+            <path d="M805,85 H813 V55 H823"/><path d="M805,85 H813 V115 H823"/>
+            <path d="M935,55 H953"/><path d="M935,115 H945 V100 H953"/>
+            <path d="M220,140 V166"/><path d="M295,204 H305 V142"/>
+            <path d="M67,140 V250 H400 V232"/><path d="M485,199 H580 V142"/>
           </g>
-          <path d="M390,184 V140" stroke="#cf222e" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#ah)"/>
-          <text x="390" y="197" fill="#cf222e" font-size="11.5">depth-bin loss from the depth sensor (training only)</text>
+          <text x="232" y="266" fill="#57606a" font-size="11.5" text-anchor="start">goal pixel</text>
+          <text x="605" y="190" fill="#cf222e" font-size="11.5" text-anchor="start">Training only (GT from the simulator): depth-bin cross-entropy, pose L1,</text>
+          <text x="605" y="206" fill="#cf222e" font-size="11.5" text-anchor="start">occupancy cross-entropy + a penalty on "free" over real obstacles,</text>
+          <text x="605" y="222" fill="#cf222e" font-size="11.5" text-anchor="start">footprint BCE + Dice. 7.1M trainable parameters, DA3 frozen (34.3M).</text>
         </g>
       </svg>
     </figure>
+    <p class="table-note">Everything after DA3 is trained jointly with one loss, end to end through the bilinear splat. The pose residual and the depth logits start at zero,
+      so training starts from the untrained ("zero-shot") pipeline and refines DA3's estimates. DA3 predicts depth and poses only up to an unknown scale;
+      the scale fit (dashed) recovers it from the one thing we know about the mounting, the camera height, by finding the floor in the lifted points.
+      The planner is not learned: on perfect maps it reproduces the ground-truth cost-to-go exactly, so learning goes where the errors are, in the map.</p>
 
-    <p class="arch-label"><b>B. Ours: U-Net completion decoder</b> (26.8M parameters) &mdash; <span class="new-tag">changed</span> blocks are what is new</p>
-    <figure class="arch">
-      <svg viewBox="0 0 1100 214" role="img" aria-label="U-Net completion architecture">
-        <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
-        <g font-family="Noto Sans, sans-serif" font-size="12" text-anchor="middle" fill="#1f2328">
-          <rect x="10" y="40" width="120" height="96" rx="8" class="b-img" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
-          <text x="70" y="70" font-weight="700">RGB image</text><text x="70" y="90">240 &#215; 320</text><text x="70" y="108">one frame</text>
-          <rect x="160" y="40" width="130" height="96" rx="8" class="b-img b-new" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="225" y="62" font-weight="700">ResNet-50 + FPN</text><text x="225" y="80">layer2 + up(layer3)</text><text x="225" y="98">stride 8</text><text x="225" y="116">30 &#215; 40 &#215; 256</text>
-          <rect x="320" y="40" width="140" height="96" rx="8" class="b-depth" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="390" y="66" font-weight="700">Depth + context</text><text x="390" y="84">48 depth bins</text><text x="390" y="102">0.25&#8211;5 m</text><text x="390" y="120">64 context ch.</text>
-          <rect x="490" y="40" width="130" height="96" rx="8" class="b-depth" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="555" y="70" font-weight="700">Lift</text><text x="555" y="90">p(depth) &#8855; context</text><text x="555" y="108">4&#215; more rays</text>
-          <rect x="650" y="40" width="140" height="96" rx="8" class="b-bev b-new" fill="#dafbe1" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="720" y="62" font-weight="700">Splat + visibility</text><text x="720" y="80">3 height bands</text><text x="720" y="98">+ log(1 + depth mass)</text><text x="720" y="116">= what was observed</text>
-          <rect x="820" y="40" width="140" height="96" rx="8" class="b-bev b-new" fill="#dafbe1" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="890" y="62" font-weight="700">U-Net decoder</text><text x="890" y="80">80&#8594;40&#8594;20&#8594;10&#8594;80</text><text x="890" y="98">skip connections</text><text x="890" y="116">96&#8211;384 ch, whole grid</text>
-          <rect x="990" y="22" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="47">R1 occupancy</text>
-          <rect x="990" y="68" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="93">R2 bands</text>
-          <rect x="990" y="114" width="100" height="40" rx="8" class="b-head" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1040" y="139">R5 clearance</text>
-          <g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ah2)">
-            <path d="M130,88 H158"/><path d="M290,88 H318"/><path d="M460,88 H488"/><path d="M620,88 H648"/><path d="M790,88 H818"/>
-            <path d="M960,88 H975 V42 H988"/><path d="M960,88 H988"/><path d="M960,88 H975 V134 H988"/>
-          </g>
-          <path d="M390,184 V140" stroke="#cf222e" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#ah2)"/>
-          <text x="390" y="197" fill="#cf222e" font-size="11.5">depth-bin loss (training only)</text>
-          <rect x="760" y="160" width="330" height="46" rx="8" class="b-loss b-new" fill="#fff1e5" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="925" y="180">loss weighted &#215;2 on cells the frame does not see</text><text x="925" y="198">and within 0.4 m of obstacles; mixed precision</text>
-        </g>
-      </svg>
-    </figure>
-    <p class="table-note">Why these changes: lifting leaves occluded and out-of-view cells empty, and the baseline encoder only sees about 3.3&nbsp;m around each cell,
-      so it cannot reason about a whole room. The U-Net sees the whole grid, the visibility channels tell it which cells are guesses,
-      and the loss weights push it to complete hidden space and get edges near obstacles right. Stride-8 features give four times as many rays.</p>
-
-    <p class="arch-label"><b>C. Depth Anything 3 backbone</b> (44.5M parameters) &mdash; <span class="new-tag">changed</span> blocks replace the ResNet-50 + FPN of B; everything after the features is B unchanged</p>
-    <figure class="arch">
-      <svg viewBox="0 0 1100 232" role="img" aria-label="Depth Anything 3 backbone architecture">
-        <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
-        <g font-family="Noto Sans, sans-serif" font-size="12" text-anchor="middle" fill="#1f2328">
-          <rect x="10" y="40" width="105" height="96" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
-          <text x="62" y="70" font-weight="700">RGB image</text><text x="62" y="90">240 &#215; 320</text><text x="62" y="108">one frame</text>
-          <rect x="135" y="40" width="160" height="96" rx="8" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="215" y="60" font-weight="700">DA3-Small encoder</text><text x="215" y="78">DINOv2 ViT-S/14, 12 blocks</text><text x="215" y="96">18 &#215; 24 tokens (252&#215;336)</text><text x="215" y="114">read blocks 5, 7, 9, 11</text><text x="215" y="130" font-size="11">4 &#215; 768 ch, fp32</text>
-          <rect x="315" y="40" width="125" height="96" rx="8" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="377" y="62" font-weight="700">Projection</text><text x="377" y="80">1&#215;1 conv 3072&#8594;256</text><text x="377" y="98">+ 3&#215;3 conv</text><text x="377" y="116">to 30 &#215; 40 (stride 8)</text>
-          <rect x="460" y="40" width="125" height="96" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="522" y="66" font-weight="700">Depth + context</text><text x="522" y="84">258 ch in</text><text x="522" y="102">48 bins, 0.25&#8211;5 m</text><text x="522" y="120">64 context ch.</text>
-          <rect x="605" y="40" width="110" height="96" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="660" y="70" font-weight="700">Lift</text><text x="660" y="90">p(depth) &#8855;</text><text x="660" y="108">context</text>
-          <rect x="735" y="40" width="120" height="96" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="795" y="66" font-weight="700">Splat</text><text x="795" y="84">+ visibility</text><text x="795" y="102">3 bands, 80 &#215; 80</text><text x="795" y="120">+ goal channels</text>
-          <rect x="875" y="40" width="105" height="96" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="927" y="70" font-weight="700">U-Net</text><text x="927" y="90">decoder</text><text x="927" y="108">as in B</text>
-          <rect x="995" y="22" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="47">R1 occupancy</text>
-          <rect x="995" y="68" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="93">R2 bands</text>
-          <rect x="995" y="114" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="139">R5 clearance</text>
-          <rect x="135" y="166" width="305" height="58" rx="8" fill="#f6f8fa" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="287" y="186" font-weight="700">DA3 depth head (pretrained, frozen)</text><text x="287" y="203">relative: log d &#8722; median, log(1 + confidence)</text><text x="287" y="218" font-size="11">2 scale-free channels, pooled to 30 &#215; 40, appended</text>
-          <g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ah3)">
-            <path d="M115,88 H133"/><path d="M295,88 H313"/><path d="M440,88 H458"/><path d="M585,88 H603"/><path d="M715,88 H733"/><path d="M855,88 H873"/>
-            <path d="M980,88 H987 V42 H993"/><path d="M980,88 H993"/><path d="M980,88 H987 V134 H993"/>
-            <path d="M215,136 V164"/><path d="M440,195 H500 V138"/>
-          </g>
-          <path d="M600,204 H530 V140" stroke="#cf222e" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#ah3)"/>
-          <text x="760" y="200" fill="#cf222e" font-size="11.5">metric depth-bin loss from the depth sensor (training only):</text>
-          <text x="760" y="215" fill="#cf222e" font-size="11.5">turns DA3's relative depth into metric bins</text>
-        </g>
-      </svg>
-    </figure>
-    <p class="table-note">DA3 predicts depth only up to an unknown scale, so its depth is not used as metric depth: it enters as two scale-free
-      channels, and the depth-bin head learns the metric scale from the depth sensor during training. The encoder is fine-tuned at a tenth of the
-      learning rate and runs in fp32 (fine-tuned in fp16 on the T4 its activations overflowed after four epochs); the depth head stays frozen.</p>
-
-    <p class="arch-label"><b>D. Multi-view: DA3's cross-view attention over the robot's own recent views</b> (44.7M parameters)</p>
-    <figure class="arch">
-      <svg viewBox="0 0 1100 300" role="img" aria-label="Multi-view Depth Anything 3 architecture">
-        <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
-        <g font-family="Noto Sans, sans-serif" font-size="12" text-anchor="middle" fill="#1f2328">
-          <rect x="10" y="20" width="125" height="58" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.4"/>
-          <text x="72" y="44" font-weight="700">current view</text><text x="72" y="62">240 &#215; 320</text>
-          <rect x="10" y="92" width="125" height="58" rx="8" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="72" y="114" font-weight="700">context view 1</text><text x="72" y="132" font-size="11">earlier frame + pose</text>
-          <rect x="10" y="164" width="125" height="58" rx="8" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="72" y="186" font-weight="700">context view 2</text><text x="72" y="204" font-size="11">earlier frame + pose</text>
-          <text x="72" y="246" font-size="11">from the robot's own trail:</text><text x="72" y="260" font-size="11">&#8804; 3 m away, &#8805; 0.3 m or 30&#176;</text><text x="72" y="274" font-size="11">apart, most recent first</text>
-          <rect x="160" y="20" width="190" height="202" rx="8" fill="#ddf4ff" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="255" y="44" font-weight="700">DA3-Small encoder, all 3 views</text>
-          <text x="255" y="66">blocks 0&#8211;3: within each view</text>
-          <text x="255" y="88">blocks 4&#8211;11 alternate:</text>
-          <text x="255" y="106">even: within each view</text>
-          <text x="255" y="124">odd: <tspan font-weight="700">across all views</tspan></text>
-          <text x="255" y="142">(3 &#215; 432 = 1,296 tokens)</text>
-          <text x="255" y="164">read-outs 5, 7, 9, 11 are</text>
-          <text x="255" y="182">the cross-view blocks</text>
-          <text x="255" y="204" font-size="11">view 0 is DA3's reference view</text>
-          <rect x="375" y="20" width="135" height="202" rx="8" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.4"/>
-          <text x="442" y="44" font-weight="700">per view:</text><text x="442" y="66">projection</text><text x="442" y="84">+ depth prior</text><text x="442" y="106">depth + context</text><text x="442" y="124">(shared weights)</text>
-          <text x="442" y="150">48 bins &#215; 64 ch</text><text x="442" y="168">for each of the</text><text x="442" y="186">3 views</text>
-          <rect x="535" y="20" width="175" height="76" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="622" y="44" font-weight="700">current view</text><text x="622" y="62">lift + splat + visibility</text><text x="622" y="80">exactly as in C</text>
-          <rect x="535" y="128" width="175" height="94" rx="8" fill="#dafbe1" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="622" y="150" font-weight="700">context views</text><text x="622" y="168">lift, move by pose T</text><text x="622" y="186">into the current grid,</text><text x="622" y="204">sum + log(1 + mass)</text>
-          <rect x="735" y="60" width="120" height="122" rx="8" fill="#dafbe1" stroke="#cf222e" stroke-width="2.4" stroke-dasharray="6 3"/>
-          <text x="795" y="94" font-weight="700">concatenate</text><text x="795" y="114">current grid</text><text x="795" y="132">+ context grid</text><text x="795" y="150">(+195 ch)</text>
-          <rect x="875" y="60" width="105" height="122" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.4"/>
-          <text x="927" y="110" font-weight="700">U-Net</text><text x="927" y="130">decoder</text>
-          <rect x="995" y="50" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="75">R1 occupancy</text>
-          <rect x="995" y="101" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="126">R2 bands</text>
-          <rect x="995" y="152" width="95" height="40" rx="8" fill="#fbefff" stroke="#c297ff" stroke-width="1.4"/><text x="1042" y="177">R5 clearance</text>
-          <g stroke="#57606a" stroke-width="1.6" fill="none" marker-end="url(#ah4)">
-            <path d="M135,49 H158"/><path d="M135,121 H158"/><path d="M135,193 H158"/>
-            <path d="M350,121 H373"/>
-            <path d="M510,58 H533"/><path d="M510,175 H533"/>
-            <path d="M710,58 H722 V100 H733"/><path d="M710,175 H722 V142 H733"/>
-            <path d="M855,121 H873"/>
-            <path d="M980,121 H987 V70 H993"/><path d="M980,121 H993"/><path d="M980,121 H987 V172 H993"/>
-          </g>
-          <text x="760" y="252" fill="#57606a" font-size="11.5">No context yet (first step of an episode): the context channels are zeros.</text>
-          <text x="760" y="268" fill="#57606a" font-size="11.5">Training: 2 nearby frames of the same scene with their true relative poses;</text>
-          <text x="760" y="284" fill="#57606a" font-size="11.5">in 15% of batches no context, so the model also works alone.</text>
-        </g>
-      </svg>
-    </figure>
-    <p class="table-note">Two separate mechanisms use the extra views. Inside DA3, its cross-view attention lets every view's features see the others
-      (the features we read out come from exactly those blocks). After the depth head, each context view is lifted into 3D and moved into the current
-      grid with its pose, so cells the current camera cannot see get evidence from the earlier views. Poses come from odometry (exact in these runs).</p>
-
-    <h3 class="title is-4">Results on minival (test scenes, never trained on)</h3>
-    <div class="findings columns is-multiline">
-      <div class="column is-half"><div class="finding"><span class="num">0.905</span><p><b>RGB only, fused over time.</b> Our model with log-odds fusion reaches 0.905 closed-loop success,
-        5.5 points below privileged labels (0.960, McNemar p&nbsp;=&nbsp;0.05) and 17 points above single-frame maps from the <i>true</i> depth sensor (0.735, p&nbsp;&lt;&nbsp;10<sup>&minus;6</sup>).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.41&nbsp;vs&nbsp;0.04</span><p><b>It completes hidden space.</b> In cells hidden behind objects the model reaches R1 mIoU 0.41;
-        a 3D LiDAR gets 0.04 there and back-projected depth gets 0.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.78&nbsp;vs&nbsp;0.90</span><p><b>It pays in the visible region.</b> Where the camera sees, exact depth is still better (0.90);
-        the model's 0.78 is the cost of estimating depth from RGB.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.885&nbsp;vs&nbsp;0.905</span><p><b>R5 brings no gain with real model errors.</b> R5 tolerated grown obstacles in the oracle study,
-        but with the model's errors it is level with R1 (single frame 0.775 vs 0.790).</p></div></div>
-    </div>
-
-    <h4 class="title is-5">Closed loop, same 200 minival episodes for every row</h4>
-    <div class="table-container">
-      <table class="table is-fullwidth is-hoverable is-narrow results-table">
-        <thead><tr><th>Map source</th><th>Input</th><th>Planner</th><th>Success [95% CI]</th><th>SPL</th><th>Coll.</th><th>Failures (step budget / no plan)</th></tr></thead>
-        <tbody>
-          <tr><td>Amodal labels (privileged)</td><td>simulator</td><td>R1</td><td>.960 [.92, .98]</td><td>.947</td><td>.31</td><td>5 / 3</td></tr>
-          <tr><td>3D LiDAR</td><td>LiDAR</td><td>R1</td><td>.965 [.93, .98]</td><td>.955</td><td>.46</td><td>7 / 0</td></tr>
-          <tr class="group"><td>Visible depth, exact</td><td>RGB-D</td><td>R1</td><td>.735 [.67, .79]</td><td>.685</td><td>.32</td><td>53 / 0</td></tr>
-          <tr><td>Visible depth, noisy</td><td>RGB-D</td><td>R1</td><td>.770 [.71, .82]</td><td>.729</td><td>.31</td><td>46 / 0</td></tr>
-          <tr><td>Visible depth, noisy + fusion</td><td>RGB-D</td><td>R1</td><td>.695 [.63, .75]</td><td>.668</td><td>.17</td><td>26 / 35</td></tr>
-          <tr class="group"><td>Baseline Lift-Splat (A)</td><td>RGB</td><td>R1</td><td>.745 [.68, .80]</td><td>.740</td><td>.38</td><td>50 / 1</td></tr>
-          <tr><td>Baseline Lift-Splat (A) + fusion</td><td>RGB</td><td>R1</td><td>.895 [.84, .93]</td><td>.883</td><td>.35</td><td>20 / 1</td></tr>
-          <tr><td>Baseline Lift-Splat (A)</td><td>RGB</td><td>R5 A*</td><td>.805 [.74, .85]</td><td>.793</td><td>.39</td><td>39 / 0</td></tr>
-          <tr><td>Baseline Lift-Splat (A) + fusion</td><td>RGB</td><td>R5 A*</td><td>.885 [.83, .92]</td><td>.864</td><td>.30</td><td>23 / 0</td></tr>
-          <tr class="group"><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R1</td><td>.790 [.73, .84]</td><td>.785</td><td>.39</td><td>41 / 1</td></tr>
-          <tr><td><b>Ours (U-Net) + fusion</b></td><td>RGB</td><td>R1</td><td class="best">.905 [.86, .94]</td><td>.890</td><td>.34</td><td>19 / 0</td></tr>
-          <tr><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R5 A*</td><td>.775 [.71, .83]</td><td>.765</td><td>.29</td><td>45 / 0</td></tr>
-          <tr><td><b>Ours (U-Net) + fusion</b></td><td>RGB</td><td>R5 A*</td><td>.885 [.83, .92]</td><td>.867</td><td>.32</td><td>23 / 0</td></tr>
-          <tr class="group"><td><b>Ours (DA3, C)</b></td><td>RGB</td><td>R1</td><td>.785 [.72, .84]</td><td>.778</td><td>.43</td><td>43 / 0</td></tr>
-          <tr><td><b>Ours (DA3, C) + fusion</b></td><td>RGB</td><td>R1</td><td>.880 [.83, .92]</td><td>.866</td><td>.40</td><td>24 / 0</td></tr>
-          <tr><td><b>Ours (DA3, C)</b></td><td>RGB</td><td>R5 A*</td><td>.840 [.78, .88]</td><td>.830</td><td>.40</td><td>31 / 1</td></tr>
-          <tr><td><b>Ours (DA3, C) + fusion</b></td><td>RGB</td><td>R5 A*</td><td>.875 [.82, .91]</td><td>.855</td><td>.32</td><td>25 / 0</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="table-note"><b>These runs are route-guided</b> (the subgoal comes from the simulator's shortest route, goals anywhere on the floor).
-      The map-free version, with visible goals and no route, is in <a href="#mapfree">Map-free navigation</a>.</p>
-    <p class="table-note">Fusion: log-odds accumulation of the predicted R1 with exact odometry. Coll.: share of episodes with at least one collision.
-      Every failure of our model is a step-budget timeout (the robot runs out of steps before reaching the goal), the failure mode we traced to
-      turning in place with single-frame maps. Paired comparisons (same episodes): ours + fusion vs exact visible depth 39 wins / 5 losses; vs privileged labels 8 / 19.
-      DA3 vs U-Net, same episodes: R5 A* single frame 17 wins / 4 losses (p&nbsp;=&nbsp;0.007); every other pairing is within noise (fusion R1: 6 / 11, p&nbsp;=&nbsp;0.33).
-      With fusion the baseline, the U-Net and DA3 all land between 0.875 and 0.905: once maps are fused, these 200 episodes cannot separate them.</p>
-
-    <h4 class="title is-5">Map quality: R1 vs the amodal label, by region (998 minival frames)</h4>
-    <div class="table-container">
-      <table class="table is-fullwidth is-hoverable is-narrow results-table">
-        <thead><tr><th>Source</th><th>All</th><th>Visible</th><th>Occluded</th><th>Blind zone</th><th>Outside view</th></tr></thead>
-        <tbody>
-          <tr><td>Visible depth, exact (RGB-D)</td><td>.296</td><td class="best">.903</td><td>.000</td><td>.000</td><td>.000</td></tr>
-          <tr><td>3D LiDAR</td><td>.413</td><td>.609</td><td>.039</td><td>.535</td><td>.507</td></tr>
-          <tr><td>Baseline Lift-Splat (A), RGB</td><td>.568</td><td>.764</td><td>.401</td><td>.606</td><td>.525</td></tr>
-          <tr><td><b>Ours (U-Net, B), RGB</b></td><td class="best">.582</td><td>.780</td><td class="best">.411</td><td>.615</td><td class="best">.542</td></tr>
-          <tr><td><b>Ours (DA3, C), RGB</b></td><td>.581</td><td>.780</td><td>.410</td><td class="best">.616</td><td class="best">.542</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="table-note">mIoU of free and occupied. R2 mIoU: baseline 0.386, U-Net 0.393, DA3 0.405 (0.608 in the visible region, vs 0.581 for the U-Net).
-      R5 mean error: baseline 0.33&nbsp;m, U-Net 0.32&nbsp;m, DA3 0.33&nbsp;m; in the visible region 0.15, 0.13 and 0.13&nbsp;m, behind objects 0.45, 0.43 and 0.46&nbsp;m.
-      The U-Net improves on the baseline everywhere. DA3 matches the U-Net on R1 and is better where the camera sees, but not in hidden space.</p>
-
-    <h3 class="title is-4">Depth Anything 3 and multi-view context: a first look</h3>
+    <h3 class="title is-4">Driving in the simulator</h3>
     <div class="content has-text-justified">
-      <p>The multi-view model (D) finished training just before this update. We ran a shorter minival check than for the other models, 400 frames for map quality
-        (the first 40 of each minival scene) and 50 closed-loop episodes (the first 5 of each scene). It is paired: every model in these two tables is scored on exactly
-        the same frames and the same episodes, including the U-Net and DA3 rows. The full 998-frame, 200-episode evaluation of D comes next.
-        We test D twice: with 2 context views, and with none, so the same weights see a single image. Context in map quality: the 2 nearest other saved frames
-        of the scene within 3&nbsp;m. Context in closed loop: the robot's own earlier frames from the current episode.</p>
+      <p>Each test chunk becomes one episode in Habitat. The robot starts at view 1's position, plans once on its map, follows the path with the simulator's pose
+        (ideal localization) and calls STOP at the end of the path. <b>Success:</b> STOP within 0.8&nbsp;m of the goal object's real footprint.
+        <b>SPL</b> (success weighted by path length) also penalises detours. A collision is a blocked step: the robot pushes into geometry and does not move.</p>
     </div>
+    <div class="switcher">
+      <div class="buttons has-addons is-centered">
+        <button class="button is-selected ok" data-src="mvctg/cmp_00800_sam" data-cls="ok" data-note="Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions."><span class="icon"><i class="fas fa-check"></i></span><span>Ours (RGB only)</span></button>
+        <button class="button ok" data-src="mvctg/cmp_00800_gt_visible" data-cls="ok" data-note="The ground-truth visible map: SPL 0.92. Our map is as good as it here."><span class="icon"><i class="fas fa-check"></i></span><span>GT map</span></button>
+        <button class="button fail" data-src="mvctg/cmp_00800_straight" data-cls="fail" data-note="No map, straight at the goal: it hits the wall after 0.8 m and pushes against it for 509 steps."><span class="icon"><i class="fas fa-xmark"></i></span><span>No map</span></button>
+        <button class="button fail" data-src="mvctg/cmp_00800_zeroshot_outff" data-cls="fail" data-note="Zero-shot, before training the front half: the route is right but it stops 1.05 m from the cabinet."><span class="icon"><i class="fas fa-xmark"></i></span><span>Zero-shot</span></button>
+        <button class="button fail" data-src="mvctg/cmp_00800_noscale_median" data-cls="fail" data-note="One global depth scale instead of the per-chunk fit: the map has no path to the goal."><span class="icon"><i class="fas fa-xmark"></i></span><span>No scale fit</span></button>
+      </div>
+      <video poster="static/videos/mvctg/cmp_00800_sam.jpg" autoplay muted loop playsinline><source src="static/videos/mvctg/cmp_00800_sam.mp4" type="video/mp4"></video>
+      <p class="note tag-line ok">Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions.</p>
+    </div>
+    <p class="video-legend">Same test episode (HM3D 00800, goal: cabinet; 4.4&nbsp;m of shortest path to the success region), five maps. Left: the nine input views, then view 9 with the goal pixel and
+      its goal mask. Middle: the map the robot plans on, with the plan. Right: the drive recorded in the simulator, drawn over the true map of the area.
+      The right panel is redrawn from the recorded positions; we did not render the camera during the drive.</p>
+
+    <h3 class="title is-4">Results on the test scenes</h3>
     <div class="findings columns is-multiline">
-      <div class="column is-half"><div class="finding"><span class="num">0.618&nbsp;vs&nbsp;0.590</span><p><b>Context views make better maps.</b> With 2 extra views, R1 mIoU rises by 0.028 over the U-Net and over single-view DA3,
-        on the same 400 frames: +0.028 behind objects, +0.046 outside the field of view, and R2 0.428 vs 0.399. On the validation scenes D reached 0.627 (C 0.594, B 0.592).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.587</span><p><b>The gain comes from the views, not the training.</b> The same multi-view weights given no context views
-        score 0.587, level with the single-view models. The extra input is doing the work.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.590&nbsp;vs&nbsp;0.590</span><p><b>A stronger backbone alone does not move R1.</b> DA3 with one image ties the ResNet U-Net on R1.
-        It improves what the camera sees (R2 visible 0.608 vs 0.581 over all 998 frames) but not hidden space, which one image cannot show.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.84&nbsp;vs&nbsp;0.70</span><p><b>Closed loop: the clearest gain is single-frame R5 A*.</b> D with context succeeds in 0.84 of the 50 episodes, the U-Net in 0.70
-        (7 wins, 0 losses, p&nbsp;=&nbsp;0.016); single-view DA3 also reaches 0.84. With fusion every model is at 0.86&ndash;0.88: 50 episodes cannot separate them.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.64 vs 0.78</span><p><b>RGB only, no odometry.</b> Our map reaches SPL 0.64 (success 0.78) in the simulator;
+        planning on the ground-truth visible map reaches 0.78 (success 0.93).</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.37</span><p><b>The map is worth it.</b> Driving straight at the goal reaches SPL 0.37, and 57% of those episodes
+        push into an obstacle. With our map, 15% do.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.19&nbsp;&rarr;&nbsp;0.06&nbsp;m</span><p><b>Pose without odometry.</b> Joint training cuts the median camera-position error at view 9 from 0.19&ndash;0.21&nbsp;m (DA3)
+        to 0.06&nbsp;m and the heading error from 2.6&ndash;2.8&deg; to 1.0&ndash;1.3&deg;, from the images alone. Swapping in the true poses then changes nothing (SPL 0.400 vs 0.405, learned mask).</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">+0.18</span><p><b>Training pays.</b> The same pipeline before training the front half (frozen DA3, scale fit, SAM)
+        reaches SPL 0.46; training adds 0.18 [0.11, 0.25].</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.00 / 0.46 / 0.64</span><p><b>The scale fit is essential.</b> Raw DA3 depth (about 0.36&times; metric) gives no path at all;
+        one global scale reaches 0.46; the per-chunk floor fit 0.64.</p></div></div>
+      <div class="column is-half"><div class="finding"><span class="num">0.778 vs 0.784</span><p><b>The back half is not the bottleneck.</b> Fed ground-truth depth, pose and mask, our map
+        network plans as well as the ground-truth map. The 14-point gap is in the front half, and by elimination mostly in depth.</p></div></div>
     </div>
 
-    <h4 class="title is-5">Map quality on the same 400 minival frames</h4>
+    <figure class="figure">
+      <img src="static/images/fig_mvctg_spl.png" alt="SPL in the simulator for ground-truth maps, our model and its ablations, with 95% confidence intervals">
+      <figcaption>SPL on the same 150 test episodes for every bar. Grey: ground-truth references. Dark blue: our model. Light blue: ablations of it, without retraining.
+        Red: no map.</figcaption>
+    </figure>
+
+    <h4 class="title is-5">Closed loop in the simulator, same 150 test episodes for every row</h4>
     <div class="table-container">
       <table class="table is-fullwidth is-hoverable is-narrow results-table">
-        <thead><tr><th>Model</th><th>Views</th><th>R1 all</th><th>Visible</th><th>Occluded</th><th>Blind zone</th><th>Outside view</th><th>R2 mIoU</th><th>R5 error (m)</th></tr></thead>
+        <thead><tr><th>Map</th><th>Depth / pose / goal mask</th><th>Success [95% CI]</th><th>SPL [95% CI]</th><th>SoftSPL</th><th>Safe success</th><th>Episodes with a collision</th></tr></thead>
         <tbody>
-          <tr><td>U-Net (B)</td><td>1</td><td>.590</td><td>.782</td><td>.418</td><td>.619</td><td>.551</td><td>.399</td><td>.309</td></tr>
-          <tr><td>DA3 (C)</td><td>1</td><td>.590</td><td>.779</td><td>.418</td><td>.623</td><td>.551</td><td>.409</td><td>.334</td></tr>
-          <tr class="group"><td>DA3 multi-view (D), no context</td><td>1</td><td>.587</td><td>.780</td><td>.414</td><td>.623</td><td>.548</td><td>.401</td><td>.329</td></tr>
-          <tr><td><b>DA3 multi-view (D)</b></td><td>3</td><td class="best">.618</td><td class="best">.791</td><td class="best">.446</td><td class="best">.643</td><td class="best">.597</td><td class="best">.428</td><td class="best">.304</td></tr>
+          <tr><td>GT amodal map</td><td>simulator</td><td>.953 [.92, .98]</td><td>.804 [.76, .84]</td><td>.816</td><td>.913</td><td>.06</td></tr>
+          <tr><td>GT visible map</td><td>simulator</td><td>.933 [.89, .97]</td><td>.784 [.74, .82]</td><td>.819</td><td>.867</td><td>.13</td></tr>
+          <tr><td>Our back half</td><td>GT / GT / GT</td><td>.940 [.90, .97]</td><td>.778 [.74, .82]</td><td>.794</td><td>.880</td><td>.11</td></tr>
+          <tr class="group"><td><b>Ours (full model)</b></td><td>predicted / predicted / SAM</td><td class="best">.780 [.71, .84]</td><td class="best">.637 [.58, .69]</td><td>.758</td><td class="best">.747</td><td>.15</td></tr>
+          <tr><td>Ours</td><td>predicted / predicted / GT</td><td>.780 [.71, .84]</td><td>.643 [.58, .70]</td><td>.784</td><td>.747</td><td>.16</td></tr>
+          <tr><td>Ours</td><td>predicted / predicted / learned</td><td>.507 [.43, .59]</td><td>.405 [.34, .47]</td><td>.681</td><td>.460</td><td>.17</td></tr>
+          <tr><td>Ours</td><td>predicted / GT / learned</td><td>.507 [.43, .59]</td><td>.400 [.34, .47]</td><td>.677</td><td>.473</td><td>.15</td></tr>
+          <tr class="group"><td>Our front half + classical map rule</td><td>predicted / predicted / SAM</td><td>.660 [.58, .73]</td><td>.538 [.47, .60]</td><td>.708</td><td>.620</td><td>.21</td></tr>
+          <tr><td>Ours, one global depth scale</td><td>predicted / predicted / SAM</td><td>.587 [.51, .66]</td><td>.461 [.40, .52]</td><td>.666</td><td>.520</td><td>.23</td></tr>
+          <tr><td>Ours, no scale fit</td><td>predicted / predicted / SAM</td><td>.000</td><td>.000</td><td>.011</td><td>.000</td><td>0</td></tr>
+          <tr class="group"><td>Zero-shot, learned map</td><td>DA3 / DA3 / SAM</td><td>.560 [.48, .64]</td><td>.459 [.39, .52]</td><td>.674</td><td>.513</td><td>.21</td></tr>
+          <tr><td>Zero-shot, classical map rule</td><td>DA3 / DA3 / SAM</td><td>.533 [.45, .61]</td><td>.451 [.38, .52]</td><td>.705</td><td>.500</td><td>.23</td></tr>
+          <tr class="group"><td>No map: straight line to the goal</td><td>SAM goal only</td><td>.440 [.36, .51]</td><td>.366 [.30, .43]</td><td>.591</td><td>.393</td><td>.57</td></tr>
         </tbody>
       </table>
     </div>
-
-    <h4 class="title is-5">Closed loop on the same 50 minival episodes</h4>
-    <div class="table-container">
-      <table class="table is-fullwidth is-hoverable is-narrow results-table">
-        <thead><tr><th>Model</th><th>Views</th><th>R1 + fusion: success</th><th>SPL</th><th>R5 A*, single frame: success</th><th>SPL</th></tr></thead>
-        <tbody>
-          <tr><td>Baseline Lift-Splat (A)</td><td>1</td><td>.88 [.76, .94]</td><td>.869</td><td>.74 [.60, .84]</td><td>.723</td></tr>
-          <tr><td>U-Net (B)</td><td>1</td><td>.88 [.76, .94]</td><td>.864</td><td>.70 [.56, .81]</td><td>.690</td></tr>
-          <tr><td>DA3 (C)</td><td>1</td><td>.88 [.76, .94]</td><td>.866</td><td>.84 [.71, .92]</td><td>.828</td></tr>
-          <tr class="group"><td>DA3 multi-view (D), no context</td><td>1</td><td>.86 [.74, .93]</td><td>.851</td><td>.76 [.63, .86]</td><td>.749</td></tr>
-          <tr><td><b>DA3 multi-view (D)</b></td><td>3</td><td>.88 [.76, .94]</td><td>.866</td><td>.84 [.71, .92]</td><td>.826</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="table-note">Context in closed loop: up to 2 of the robot's own earlier frames in this episode, within 3&nbsp;m and at least 0.3&nbsp;m or 30&deg; apart, with exact odometry.
-      Every failure is again a step-budget timeout. Paired counts for R5 A*: D vs the U-Net 7 wins / 0 losses (p&nbsp;=&nbsp;0.016); D vs D without context 4 / 0 (p&nbsp;=&nbsp;0.13); D vs DA3 2 / 2.
-      At 50 episodes a 95% interval is about &plusmn;0.1 wide, so these closed-loop rows are a first look; the map-quality table is the stronger evidence.</p>
+    <p class="table-note">Success radius 0.8&nbsp;m; at 1.0&nbsp;m the ranking is the same (SPL: GT visible map .711, ours .613, our front half + classical rule .516).
+      SoftSPL gives partial credit for progress towards the goal. Safe success: success with no collision. Paired 95% bootstrap differences on the same episodes:
+      ours vs zero-shot +0.178 [+0.111, +0.246]; learned vs classical map on our front half +0.100 [+0.040, +0.166]; ground-truth inputs vs ours +0.140 [+0.089, +0.193].
+      Even the ground-truth map fails 10 of 150 episodes, all in execution: the robot plans once and has no recovery after a blocked step.
+      Our failures (33): 12 stop in the wrong place, 17 get stuck or run out of steps, 4 find no path. Per scene, our SPL at 1&nbsp;m is 0.62 / 0.70 / 0.56 / 0.58 for 00800 / 00802 / 00803 / 00808.
+      The intervals resample episodes from only 4 scenes, and every row is one training seed, so treat differences under about 0.03 as noise.</p>
 
     <figure class="frames-fig">
-      <img src="static/images/fig_da3_frames.jpg" alt="R1 predictions of the U-Net, DA3 and the multi-view DA3 model on six minival frames" loading="lazy">
-      <figcaption><b>The same frames through every model</b> (minival, the first frame of six scenes, not picked by hand). Left: the camera image and the 2 context views only the multi-view model gets.
-        Then the amodal ground truth and each model's R1 (white free, black occupied, grey unknown; the cyan lines are the field of view, red hatching the blind zone).
-        On individual frames the models trade places: over these six frames the means are 0.524, 0.524 and 0.527. The 400-frame table above is the reliable comparison.</figcaption>
+      <img src="static/images/fig_mvctg_maps.jpg" alt="Predicted and ground-truth maps and cost-to-go for one chunk from each test scene" loading="lazy">
+      <figcaption><b>What the model predicts</b> (the middle chunk of each test scene, not picked by hand). Columns: view 9 with the goal pixel (star), the ground-truth goal mask (green) and SAM's (red);
+        the BEV input the U-Net sees, built from predicted depth and poses (red: obstacle-height points, green: floor, blue: free-space rays, yellow: goal);
+        the ground-truth visible occupancy and the predicted occupancy (white free, black occupied, grey unknown; red: goal footprint, orange: predicted camera path);
+        the ground-truth cost-to-go and the planner's cost-to-go on the predicted maps, with the path. Rows 1 and 2 succeed. In row 3 the plan ends 0.61&nbsp;m from the goal region;
+        in row 4 the lifted goal breaks into scattered pieces and the plan ends 1.28&nbsp;m away (scored offline on the dataset's maps).</figcaption>
     </figure>
 
-    <h3 class="title is-4">Videos</h3>
-    <div class="columns is-multiline">
-      <div class="column is-full">
-        <video poster="static/videos/model_drive_00800.jpg" autoplay controls muted loop playsinline preload="metadata"><source src="static/videos/model_drive_00800.mp4" type="video/mp4"></video>
-        <p class="video-caption"><b>Driving on the model's predictions</b> (minival scene 00800, <code>model:r1</code>). Left: the camera image, the only input.
-          Middle: the model's maps (it predicts R1, R2 and R5; R6 is derived from them, R3, R4 and R7 are not predicted). Right: the ground truth, for comparison only.
-          Two successful episodes. In a third (not shown) the robot ran out of steps.</p>
-      </div>
-      <div class="column is-full">
-        <video poster="static/videos/scan_00801.jpg" autoplay controls muted loop playsinline preload="metadata"><source src="static/videos/scan_00801.mp4" type="video/mp4"></video>
-        <p class="video-caption"><b>Scanning a whole floor</b> (minival scene 00801). The robot visits 25 points spread over the floor and turns a full circle at each;
-          the middle map is built <i>only</i> from the model's per-frame predictions, fused over time, next to the ground-truth floor map.
-          Result: floor mIoU 0.737 (free 0.786, occupied 0.687) with 97% of the floor mapped. The motion uses the true floor plan; the map does not.</p>
-      </div>
-      <div class="column is-full">
-        <video poster="static/videos/da3_drive_compare_00800.jpg" controls muted loop playsinline preload="metadata"><source src="static/videos/da3_drive_compare_00800.mp4" type="video/mp4"></video>
-        <p class="video-caption"><b>One episode, three models</b> (minival 00800, episode 0, single-frame R5 A*). Top: the U-Net (B), middle: DA3 (C), bottom: the multi-view model (D),
-          which also sees up to 2 of its own earlier frames. All three reach the goal, in 100, 87 and 94 steps. Each row shows the camera, the predicted R5 clearance the planner uses
-          (red inside obstacles, black at their edge, white at 1&nbsp;m of clearance) with the local plan, and the floor map with the driven trail.</p>
-      </div>
-      <div class="column is-full">
-        <video poster="static/videos/da3_scan_compare_00801.jpg" controls muted loop playsinline preload="metadata"><source src="static/videos/da3_scan_compare_00801.mp4" type="video/mp4"></video>
-        <p class="video-caption"><b>Whole-floor scan, three models at once</b> (minival 00801). The scan above, now in the viewer's comparison panel: every model builds its own fused
-          floor map from exactly the same camera views
-          (590 views from 25 waypoints; the multi-view model's context comes from its own trail). Final floor mIoU: U-Net 0.744 (free 0.793, occupied 0.694),
-          DA3 0.722 (0.773, 0.672), multi-view DA3 0.728 (0.776, 0.679), with 97&ndash;98% of the floor mapped by each.
-          On this floor the per-frame gain of the multi-view model does not carry over once hundreds of views are fused: fusion already brings in the many views
-          that context gives a single frame, and the U-Net's maps come out slightly cleaner. This is one scene; the next steps include this metric on every minival scene.</p>
-      </div>
-    </div>
-
-    <h3 class="title is-4">Next steps</h3>
+    <h3 class="title is-4">How we got there</h3>
     <div class="content has-text-justified">
-      <p>The results above point one way: hidden space is where the maps lose most, and the only thing that has improved it so far is more views.
-        So the next round scales the multi-view model, borrowing the training recipe of
-        <a href="https://plann3r.github.io/">Plann3r</a> (which fine-tunes the cross-view layers of VGGT on a query image plus eight map images).</p>
+      <p>We built the system back to front, replacing one ground-truth input at a time, so every step could be checked against an upper bound.
+        These steps are scored offline on the dataset's own maps (safe success: the planned path reaches the goal region and crosses no real obstacle), on the same 150 test chunks.</p>
     </div>
     <div class="columns">
       <div class="column">
-        <h4 class="title is-6">Training now (two Kaggle T4s)</h4>
-        <div class="content"><ul>
-          <li><b>v3 recipe, all 67 scenes:</b> up to 3 context views, a random 0&ndash;3 per batch so one model serves any amount of history; depth supervision on every view,
-            not just the current one; DA3's patch embedding and per-view blocks frozen, only its cross-view blocks trained (7.1M of its 22M encoder weights); an exponential
-            moving average of the weights for evaluation; weight decay 0.05 on the backbone; and a fix that gives every data-loader worker its own augmentation stream.</li>
-          <li><b>Data-scaling point:</b> the same recipe on 30 of the 67 scenes with the same number of steps. If 30 &#8594; 67 scenes still helps,
-            the curve has not flattened, and more HM3D scenes are the next lever.</li>
-        </ul></div>
+        <h4 class="title is-6">1. Classical mapping breaks on depth noise</h4>
+        <div class="content has-text-justified"><p>Lift ground-truth depth with ground-truth poses, threshold the points into a map and plan: 0.99 safe success.
+          Under realistic depth noise it falls to 0.19. A relative depth error <i>e</i> lifts a floor point by about <i>e</i>&nbsp;&times;&nbsp;0.88&nbsp;m, so at 10% the floor
+          crosses into the obstacle band and doorways close.</p></div>
+        <h4 class="title is-6">2. A learned map survives it</h4>
+        <div class="content has-text-justified"><p>A U-Net trained on noisy lifted evidence keeps the planner classical but cleans the map. Each scene scored by a model that never saw it:</p></div>
+        <table class="table is-fullwidth is-narrow results-table">
+          <thead><tr><th>Depth noise</th><th>Learned map</th><th>Best classical rule</th></tr></thead>
+          <tbody>
+            <tr><td>none</td><td>.967</td><td>.973</td></tr>
+            <tr><td>mild</td><td class="best">.887</td><td>.647</td></tr>
+            <tr><td>realistic</td><td class="best">.567</td><td>.293</td></tr>
+            <tr><td>heavy</td><td class="best">.300</td><td>.160</td></tr>
+          </tbody>
+        </table>
+        <p class="table-note">Gaps +0.24, +0.27 and +0.14, all with 95% intervals above zero. Its first version erased real obstacles (16% of paths went through them);
+          a penalty on predicting "free" over an occupied cell brought that to 3% at the same success.</p>
       </div>
       <div class="column">
-        <h4 class="title is-6">Then</h4>
-        <div class="content"><ul>
-          <li><b>Full minival for D and v3</b> (998 frames, 200 episodes) and with noisy odometry, since context poses then come from drift-prone odometry.</li>
-          <li><b>Whole-floor scans on all ten minival scenes</b>, to test whether the per-frame gain of context survives fusion (on 00801 it does not: 0.728 vs 0.744).</li>
-          <li><b>Trajectory training data:</b> context views from the robot's own driven trail rather than random nearby poses, so that training matches deployment.</li>
-          <li><b>Ablations</b> that separate the two uses of the extra views: cross-view attention only, context splatting only, and the number of views.</li>
-          <li><b>Controller dither guard:</b> every failure of every learned model is still a step-budget timeout.</li>
-          <li><b>With more compute:</b> hundreds of HM3D scenes, DA3-Base, 4&ndash;8 views and three seeds per row.</li>
-        </ul></div>
+        <h4 class="title is-6">3. Real predicted depth: the error is the scale</h4>
+        <div class="content has-text-justified"><p>On our frames, Depth Anything 3 puts 16% of floor points at obstacle height, mostly because its metric scale is off per chunk.
+          Fitting the floor plane with the known camera height brings that to 4.2%, the same as an oracle scale, and makes the relative-depth DA3-Small usable.</p></div>
+        <h4 class="title is-6">4. Swap in one predicted input at a time</h4>
+        <table class="table is-fullwidth is-narrow results-table">
+          <thead><tr><th>Depth / pose / goal mask</th><th>Safe success</th></tr></thead>
+          <tbody>
+            <tr><td>GT / GT / GT</td><td>.967</td></tr>
+            <tr><td>GT / GT / SAM</td><td>.913</td></tr>
+            <tr><td>DA3 + scale fit / GT / GT</td><td>.787</td></tr>
+            <tr><td>GT / DA3 / GT</td><td>.687</td></tr>
+            <tr><td>DA3 / DA3 / SAM (zero-shot)</td><td>.567</td></tr>
+            <tr class="group"><td>Trained, learned mask</td><td>.513</td></tr>
+            <tr><td>Trained, GT mask</td><td>.807</td></tr>
+            <tr><td><b>Trained, SAM mask</b></td><td class="best">.780</td></tr>
+          </tbody>
+        </table>
+        <p class="table-note">Zero-shot, predicted pose cost the most (28 points alone): DA3 rotates the whole short trajectory by a few degrees.
+          Joint training fixed pose, which exposed the learned 30&times;40 goal mask as the next bottleneck; SAM, prompted with the same pixel, closes it (validation: .544 &rarr; .751).
+          Rebuilding the trajectory from a forward-and-turn motion model halved the pose error too, but we rejected it to keep the method free of motion models.</p>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- Map-free navigation -->
-<section class="section alt" id="mapfree">
-  <div class="container is-max-desktop">
-    <span class="update-tag">Update, November 2026</span>
-    <h2 class="title is-3">Map-free navigation to a visible waypoint</h2>
-    <div class="content has-text-justified">
-      <p>The closed-loop numbers above are <b>route-guided</b>: the robot followed the simulator's shortest route as a chain of
-        subgoals, and goals could be anywhere on the floor. That measures map quality, but it is not the problem statement, which is to
-        <i>navigate to a visible waypoint using a BEV map generated in real time, without a pre-built or pre-loaded map</i>.
-        This section reruns the closed loop under exactly those rules.</p>
-      <ul>
-        <li><b>Visible waypoint:</b> a goal is accepted only if its floor point lies inside the first camera image and nothing stands in front of it.
-          The robot gets it as a relative position, nothing more.</li>
-        <li><b>No pre-loaded map:</b> the fused map starts as a blank 40&nbsp;m grid centred on the start. The pathfinder never steers:
-          the subgoal is the goal itself, or the straight line to it clipped at the edge of the egocentric grid.</li>
-        <li><b>Real time:</b> every step the newest image goes through the network and is fused before the next action is chosen.</li>
-        <li>The pathfinder is used only outside the robot: to discard unreachable goals and to score SPL.</li>
-      </ul>
-    </div>
-    <div class="columns is-centered"><div class="column is-10">
-      <video poster="static/videos/mapfree/00800_ep0.jpg" controls muted loop playsinline preload="metadata"><source src="static/videos/mapfree/00800_ep0.mp4" type="video/mp4"></video>
-      <p class="tab-caption">One episode. Left: the camera, the only sensor, with the goal circled. Middle: the BEV the model predicts from RGB, fused over time,
-        with the local plan. Right: the map the robot has built so far, starting blank. No ground-truth map is shown or used.</p>
-    </div></div>
-
-    <div class="findings columns is-multiline">
-      <div class="column is-half"><div class="finding"><span class="num">0.960</span><p><b>RGB only, no map.</b> The U-Net with fusion reaches 192 of 200 goals 4&ndash;8&nbsp;m away (SPL 0.952),
-        level with every ground-truth map source on the same episodes.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">183&nbsp;&rarr;&nbsp;192</span><p><b>Fusion still matters.</b> On the same episodes it turns 9 single-frame U-Net failures into successes and breaks none.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.950&nbsp;vs&nbsp;0.915</span><p><b>Multi-view helps a single frame.</b> Without fusion the multi-view model (D) wins 8 episodes the U-Net loses and loses 1.
-        With fusion the two are level (0.955 vs 0.960).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.960&nbsp;vs&nbsp;0.735</span><p><b>A blind robot gets far on this test.</b> Fed black images it still reaches 0.735 (fused) of these goals, since a visible goal is usually almost straight ahead.
-        The model adds 45 goals (47 wins / 2 losses) and doubles the collision-free runs (144 vs 72). The model and ground-truth rows are tied within &plusmn;3 points.</p></div></div>
-    </div>
-
-    <h4 class="title is-5">Goals 4&ndash;8&nbsp;m away, same 200 minival episodes for every row</h4>
-    <div class="table-container">
-      <table class="table is-fullwidth is-hoverable is-narrow results-table">
-        <thead><tr><th>Map source</th><th>Input</th><th>Planner</th><th>Success [95% CI]</th><th>SPL</th><th>Episodes with no collision</th><th>Failures (step budget / no plan)</th></tr></thead>
-        <tbody>
-          <tr><td>Amodal labels (privileged)</td><td>simulator</td><td>R1</td><td>.920 [.87, .95]</td><td>.911</td><td>166</td><td>6 / 10</td></tr>
-          <tr><td>Visible labels</td><td>RGB-D</td><td>R1</td><td>.925 [.88, .95]</td><td>.897</td><td>151</td><td>15 / 0</td></tr>
-          <tr><td>Visible labels + fusion</td><td>RGB-D</td><td>R1</td><td>.930 [.89, .96]</td><td>.919</td><td>166</td><td>12 / 2</td></tr>
-          <tr><td>3D point cloud from depth</td><td>RGB-D</td><td>R1</td><td>.940 [.90, .97]</td><td>.931</td><td>134</td><td>12 / 0</td></tr>
-          <tr class="group"><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R1</td><td>.915 [.87, .95]</td><td>.908</td><td>144</td><td>13 / 4</td></tr>
-          <tr><td><b>Ours (U-Net) + fusion</b></td><td>RGB</td><td>R1</td><td class="best">.960 [.92, .98]</td><td>.952</td><td>144</td><td>3 / 5</td></tr>
-          <tr><td><b>Ours (U-Net)</b></td><td>RGB</td><td>R5 A*</td><td>.925 [.88, .95]</td><td>.915</td><td>168</td><td>14 / 1</td></tr>
-          <tr class="group"><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R1</td><td>.950 [.91, .97]</td><td>.942</td><td>146</td><td>7 / 3</td></tr>
-          <tr><td><b>Ours (DA3 multi-view, D) + fusion</b></td><td>RGB</td><td>R1</td><td>.955 [.92, .98]</td><td>.946</td><td>149</td><td>6 / 3</td></tr>
-          <tr><td><b>Ours (DA3 multi-view, D)</b></td><td>RGB</td><td>R5 A*</td><td>.935 [.89, .96]</td><td>.924</td><td>166</td><td>9 / 4</td></tr>
-          <tr class="group"><td>Blind control: U-Net fed black images</td><td>none</td><td>R1</td><td>.855 [.80, .90]</td><td>.841</td><td>52</td><td>29 / 0</td></tr>
-          <tr><td>Blind control: U-Net fed black images + fusion</td><td>none</td><td>R1</td><td>.735 [.67, .79]</td><td>.725</td><td>72</td><td>53 / 0</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="table-note">Blind control: every camera image is replaced by a black one, so the robot knows only the goal's direction; success alone therefore overstates perception on this test, and collisions separate the methods better.
-      Goals 1.5&ndash;4&nbsp;m away (200 episodes): amodal labels .990, visible labels .985, U-Net .980, U-Net + fusion .985, U-Net R5 A* .970.
-      Paired, far goals: U-Net + fusion vs amodal labels 11 wins / 3 losses; vs single-frame U-Net 9 / 0; multi-view vs U-Net single frame 8 / 1, fused 1 / 2.
-      The amodal-label row fails mostly on "no local plan": with a complete map the straight-line target can fall inside an obstacle and the planner has no rule
-      for choosing another (we have not checked every such episode). These episodes are mostly direct: the shortest path is on average 4.5% longer than the
-      straight line and 1 episode in 10 needs a detour above 5%, so this measures driving to something in view, not exploration.</p>
-
-    <h3 class="title is-4">Click-to-go</h3>
-    <div class="content has-text-justified">
-      <p>The viewer now takes a click on the <b>camera image</b>: with a level camera 0.8&nbsp;m above a flat floor, a pixel below the horizon fixes one floor point,
-        so the click needs no depth and no map. The robot drives there map-free, and a new click during the drive retargets it. In these recordings the clicks are scripted
-        (a random floor pixel 3&ndash;7&nbsp;m away) and go through the same command as a mouse click; the robot's map is wiped at every click. 16 of 16 clicked points were reached.</p>
-    </div>
-    <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mapfree/click_00800.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00800.mp4" type="video/mp4"></video><p class="video-label">Scene 00800: four clicks</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/click_00805.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00805.mp4" type="video/mp4"></video><p class="video-label">Scene 00805: four clicks</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/click_00808.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00808.mp4" type="video/mp4"></video><p class="video-label">Scene 00808: four clicks</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/click_00802.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/click_00802.mp4" type="video/mp4"></video><p class="video-label">Scene 00802: four clicks</p></div>
-    </div>
-
-    <h3 class="title is-4">Odometry</h3>
-    <div class="content has-text-justified">
-      <p>Fusion and the goal direction depend on the robot knowing its own motion. Six episodes rerun three ways: exact odometry 6 / 6; dead reckoning
-        (counting its own commands, no motion sensor) 6 / 6, identical runs, because simulator actions are exact unless the robot collides; noisy odometry
-        (2&nbsp;cm and 1&deg; per step) 3 / 6, the failures being near misses 0.2&ndash;0.4&nbsp;m from the goal. Six episodes are a demonstration, not a measurement:
-        the goal is fixed once as a relative position and drifts with the pose estimate.</p>
-    </div>
-    <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mapfree/cmp_00808_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/cmp_00808_ep0.mp4" type="video/mp4"></video><p class="video-label">Scene 00808: noisy odometry stops 0.4 m short</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/cmp_00800_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/cmp_00800_ep0.mp4" type="video/mp4"></video><p class="video-label">Scene 00800</p></div>
-    </div>
-    <p class="tab-caption">Top to bottom in each video: exact, noisy, dead reckoning. Blue is the true path, orange where the robot believes it went.</p>
 
     <h3 class="title is-4">More episodes</h3>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mapfree/00805_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00805_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00805</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/00808_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00808_ep1.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00808</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/00803_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00803_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00803</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/00806_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00806_ep1.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00806</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/00809_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/00809_ep0.mp4" type="video/mp4"></video><p class="video-label ok">U-Net + fusion, 00809</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/mv_00800_ep0.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/mv_00800_ep0.mp4" type="video/mp4"></video><p class="video-label ok">DA3 multi-view + fusion, 00800</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/mv_00805_ep1.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/mv_00805_ep1.mp4" type="video/mp4"></video><p class="video-label ok">DA3 multi-view + fusion, 00805</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/ok_00808_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00808_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, goal: door, 4.8 m: SPL 0.89</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/ok_00802_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00802_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, goal: door, 4.2 m: SPL 0.88</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/ok_00803_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00803_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, goal: sewing machine, 4.0 m: SPL 0.94</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/ok_00802b_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00802b_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, goal: closet door, 4.1 m: SPL 0.88</p></div>
     </div>
+    <p class="tab-caption">All four are episodes where driving straight at the goal fails; distances are shortest-path lengths to the goal region.</p>
 
     <h3 class="title is-4">Failures</h3>
     <div class="content has-text-justified">
-      <p>Four of the eight failures of the fused U-Net, replayed from the evaluation. Two kinds: an obstacle the model misses (usually low furniture), which the robot
-        pushes against until the step budget runs out, and a floor the model takes for an obstacle (the checkerboard tiles of 00803), which leaves no plan.</p>
+      <p>Four of our 33 test failures, one of each kind: a goal footprint placed short of the object, a missed obstacle, a map with no path, and a goal mask that spills over the scene.</p>
     </div>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mapfree/fail_00805_ep18.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00805_ep18.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: goal in view 4.3 m away, 490 collisions</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/fail_00800_ep16.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00800_ep16.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: 220 collisions</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/fail_00806_ep10.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00806_ep10.mp4" type="video/mp4"></video><p class="video-label fail">Missed obstacle: 472 collisions</p></div>
-      <div class="column is-half"><video poster="static/videos/mapfree/fail_00803_ep5.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mapfree/fail_00803_ep5.mp4" type="video/mp4"></video><p class="video-label fail">False obstacle: checkerboard floor, no plan</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/fail_short_00800_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_short_00800_sam.mp4" type="video/mp4"></video><p class="video-label fail">Armchair: the footprint lands short; stops 1.27 m away</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/fail_stuck_00800_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_stuck_00800_sam.mp4" type="video/mp4"></video><p class="video-label fail">Cabinet: a missed obstacle, 425 blocked steps, 0.82 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/fail_nopath_00808_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_nopath_00808_sam.mp4" type="video/mp4"></video><p class="video-label fail">Nightstand: the predicted map has no path</p></div>
+      <div class="column is-half"><video poster="static/videos/mvctg/fail_far_00803_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_far_00803_sam.mp4" type="video/mp4"></video><p class="video-label fail">Entrance arch: SAM's mask spills over the wall; the plan runs into it</p></div>
+    </div>
+
+    <h3 class="title is-4">Limitations and next steps</h3>
+    <div class="columns">
+      <div class="column">
+        <div class="content"><ul>
+          <li><b>Depth is the remaining gap.</b> Ground-truth inputs close the 14 SPL points; mask and pose alone do not. A ground-truth-depth-only run will confirm it.</li>
+          <li><b>Plan once, no recovery.</b> One plan per episode and no recovery after a blocked step; this costs even the ground-truth map 10 episodes.</li>
+          <li><b>Replanning</b> needs the goal to stay in view, or a model that carries the goal as a point in the map across new views.</li>
+        </ul></div>
+      </div>
+      <div class="column">
+        <div class="content"><ul>
+          <li><b>Ideal localization while driving.</b> The robot follows its path with the simulator's pose; executing it open loop is the realistic next test.</li>
+          <li><b>Small test set.</b> 4 test scenes and one seed. The validation scenes (261 episodes) still need the simulator run.</li>
+          <li><b>Train with SAM masks</b> instead of ground-truth masks, so training matches test (measured headroom: about 3 points).</li>
+        </ul></div>
+      </div>
     </div>
   </div>
 </section>
