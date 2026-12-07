@@ -23,7 +23,7 @@
       <div class="is-size-5 publication-authors">
         <span class="author-block">Anay Rungta,</span>
         <span class="author-block">Advaith Sudarshan,</span>
-        <span class="author-block">Siddharth Sinha</span>
+        <span class="author-block">Siddarth Singh</span>
       </div>
       <div class="is-size-5 publication-authors">
         <span class="author-block">IIIT Hyderabad &middot; Mobile Robotics course project</span>
@@ -64,7 +64,7 @@
     <h2 class="title is-3">Problem statement</h2>
     <figure class="figure wide-fig">
       <img src="static/images/signals/input_frames.jpg" alt="Nine consecutive RGB frames from the robot's camera; the goal pixel is marked on the last frame">
-      <figcaption>The whole input for one episode: nine RGB frames from the robot's camera as it moves (HM3D test scene 00800), and one goal pixel (yellow star, frame 9) on the object to reach, a cabinet.</figcaption>
+      <figcaption>The whole input for one episode: nine RGB frames from the robot's camera as it moves (an HM3D test house), and one goal pixel (yellow star, frame 9) on the object to reach, a cabinet.</figcaption>
     </figure>
     <div class="formal">
       <div class="formal-row"><span class="formal-key">Given</span>
@@ -297,34 +297,27 @@
 <section class="section" id="demos">
   <div class="container is-max-desktop">
     <h2 class="title is-3">Demos</h2>
-    <div class="switcher">
-      <div class="buttons has-addons is-centered">
-        <button class="button is-selected ok" data-src="demos/cmp_00800_sam" data-cls="ok" data-note="Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions."><span class="icon"><i class="fas fa-check"></i></span><span>Ours (RGB only)</span></button>
-        <button class="button ok" data-src="demos/cmp_00800_gt_visible" data-cls="ok" data-note="The ground-truth visible map: SPL 0.92."><span class="icon"><i class="fas fa-check"></i></span><span>GT map</span></button>
-        <button class="button fail" data-src="demos/cmp_00800_straight" data-cls="fail" data-note="No map, straight at the goal: it hits the wall after 0.8 m and pushes against it for 509 steps."><span class="icon"><i class="fas fa-xmark"></i></span><span>No map</span></button>
-        <button class="button fail" data-src="demos/cmp_00800_zeroshot_outff" data-cls="fail" data-note="Before training (zero-shot): the route is right but it stops 1.05 m from the cabinet."><span class="icon"><i class="fas fa-xmark"></i></span><span>Zero-shot</span></button>
-      </div>
-      <video poster="static/videos/demos/cmp_00800_sam.jpg" autoplay muted loop playsinline><source src="static/videos/demos/cmp_00800_sam.mp4" type="video/mp4"></video>
-      <p class="note tag-line ok">Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions.</p>
-    </div>
-    <p class="video-legend">One test episode (house 00800, goal: cabinet), four maps. Left: the nine input frames, then the last one with the goal pixel and its mask.
-      Middle: the map the robot plans on, with the plan. Right: the drive recorded in the simulator, over the true map of the area.</p>
+    <video class="wide-video" poster="static/videos/demos/00800_ep_005_036.jpg" autoplay muted loop playsinline controls><source src="static/videos/demos/00800_ep_005_036.mp4" type="video/mp4"></video>
+    <video class="wide-video" poster="static/videos/demos/00802_ep_000_036.jpg" autoplay muted loop playsinline controls><source src="static/videos/demos/00802_ep_000_036.mp4" type="video/mp4"></video>
+    <p class="video-legend">Every demo is side by side: the same test episode, planner and controller, with the ground-truth visible map on the left and our map,
+      predicted from the RGB frames alone, on the right. Top: the nine input frames, then the last one with the goal pixel and its mask.
+      Each side shows the map it plans on with the plan, and the drive recorded in the simulator over the true map of the area.</p>
 
     <h3 class="title is-4">Successes</h3>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/demos/00802_ep_002_024_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_002_024_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, door, 4.2 m: SPL 0.88</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00803_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, armchair, 4.4 m: SPL 0.95</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, painting, 4.4 m: SPL 0.94</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, wardrobe, 3.8 m: SPL 0.96</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_002_024.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_002_024.mp4" type="video/mp4"></video><p class="video-label ok">Door, 4.2 m: ours SPL 0.88; GT map also succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_005_000.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_005_000.mp4" type="video/mp4"></video><p class="video-label ok">Armchair, 4.4 m: ours SPL 0.95; GT map also succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_036.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_036.mp4" type="video/mp4"></video><p class="video-label ok">Painting, 4.4 m: ours SPL 0.94; GT map also succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_000.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_000.mp4" type="video/mp4"></video><p class="video-label ok">Wardrobe, 3.8 m: ours SPL 0.96; GT map also succeeds</p></div>
     </div>
     <h3 class="title is-4">Failures</h3>
     <p class="content">None of these is caused by the goal mask: SAM's mask matches the true object in each (IoU 0.89&ndash;0.98).
       The robot pushes into an obstacle the map missed, stops short because the footprint landed in front of the object, or reaches the object with the end of its path inside a wall and never calls STOP.</p>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/demos/00800_ep_004_012_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_004_012_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, cabinet: 425 blocked steps, 0.8 m from the object</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00800_ep_001_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_001_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, tv: stops 1.1 m from the object</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00803_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00803, radiator: 246 blocked steps, 0.2 m from the object</p></div>
-      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00808, bed: 443 blocked steps, 3.5 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_004_012.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_004_012.mp4" type="video/mp4"></video><p class="video-label fail">Cabinet: ours: 425 blocked steps, 0.8 m from the object; GT map succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_001_000.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_001_000.mp4" type="video/mp4"></video><p class="video-label fail">Tv: ours stops 1.1 m from the object; GT map succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_000_000.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_000_000.mp4" type="video/mp4"></video><p class="video-label fail">Radiator: ours: 246 blocked steps, 0.2 m from the object; GT map succeeds</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_000.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_000.mp4" type="video/mp4"></video><p class="video-label fail">Bed: ours: 443 blocked steps, 3.5 m from the object; GT map fails too</p></div>
     </div>
     <div class="has-text-centered" style="margin-top:1.2rem">
       <a href="demos.html" class="button is-link is-rounded"><span class="icon"><i class="fas fa-film"></i></span>
@@ -362,7 +355,7 @@
     <pre><code>@misc{rungta2026beverage,
   title  = {BEVerage: Learning Navigable Bird's-Eye-View Maps
             from a Few Camera Frames},
-  author = {Rungta, Anay and Sudarshan, Advaith and Sinha, Siddharth},
+  author = {Rungta, Anay and Sudarshan, Advaith and Singh, Siddarth},
   year   = {2026},
   note   = {Mobile Robotics course project, IIIT Hyderabad}
 }</code></pre>
