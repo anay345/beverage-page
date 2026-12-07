@@ -36,7 +36,7 @@
         <a href="#signals" class="button is-dark is-rounded">
           <span class="icon"><i class="fas fa-layer-group"></i></span><span>Training signals</span>
         </a>
-        <a href="#final" class="button is-dark is-rounded">
+        <a href="#results" class="button is-dark is-rounded">
           <span class="icon"><i class="fas fa-chart-line"></i></span><span>Results</span>
         </a>
         <a href="static/pdf/BEVerage_Mid_Submission.pdf" class="button is-dark is-rounded">
@@ -80,26 +80,15 @@
     </figure>
     <div class="formal">
       <div class="formal-row"><span class="formal-key">Given</span>
-        <div><ul>
-          <li>a sequence of <i>N</i>&nbsp;=&nbsp;9 RGB images <i>I</i><sub>0</sub>, &hellip;, <i>I</i><sub>8</sub> (640&times;480) from one forward-facing camera on a moving robot;</li>
-          <li>the camera intrinsics <i>K</i> and its mounting height <i>h</i>&nbsp;=&nbsp;0.88&nbsp;m above the floor (level camera);</li>
-          <li>a goal pixel <i>g</i>&nbsp;=&nbsp;(<i>u</i>,&nbsp;<i>v</i>) in the last image <i>I</i><sub>8</sub>, on the object the robot should reach.</li>
-        </ul></div></div>
+        <div>9 RGB frames from one moving camera, its intrinsics and mounting height, and a goal pixel on an object in the last frame.</div></div>
       <div class="formal-row"><span class="formal-key">Not given</span>
-        <div>depth, camera poses, odometry, a motion model of the robot, or any prior map of the scene. The method must work for any platform that carries the camera.</div></div>
+        <div>depth, camera poses, odometry, a robot motion model or a prior map.</div></div>
       <div class="formal-row"><span class="formal-key">Predict</span>
-        <div>a BEV map on a grid <i>G</i> of 5&nbsp;cm cells covering 12.8&nbsp;&times;&nbsp;12.8&nbsp;m, in the frame of the camera at <i>t</i>&nbsp;=&nbsp;0
-          (9.6&nbsp;m ahead, 3.2&nbsp;m behind, 6.4&nbsp;m to each side):
-          <ul>
-            <li>occupancy <i>O</i>(<i>x</i>)&nbsp;&isin;&nbsp;{free, occupied, unknown} for every cell <i>x</i>&nbsp;&isin;&nbsp;<i>G</i>;</li>
-            <li>the goal object's footprint <i>F</i>&nbsp;&sub;&nbsp;<i>G</i>, the floor area under the object at the goal pixel.</li>
-          </ul></div></div>
+        <div>a top-down map in the frame of the first camera: occupancy (free / occupied / unknown) and the goal object's footprint.</div></div>
       <div class="formal-row"><span class="formal-key">Plan</span>
-        <div>for a robot of radius <i>r</i>&nbsp;=&nbsp;0.2&nbsp;m: traversable cells <i>T</i>&nbsp;=&nbsp;{<i>x</i>&nbsp;:&nbsp;<i>O</i>(<i>x</i>)&nbsp;=&nbsp;free, at least <i>r</i> from every occupied cell};
-          goal region <i>G</i><sup>*</sup>&nbsp;=&nbsp;cells of <i>T</i> within 0.6&nbsp;m of <i>F</i>; cost-to-go <i>C</i>(<i>x</i>)&nbsp;=&nbsp;length of the shortest path inside <i>T</i>
-          from <i>x</i> to <i>G</i><sup>*</sup>. The robot follows <i>C</i> downhill from its start cell. Unknown cells are not traversable.</div></div>
+        <div>the shortest collision-free path on that map to the area around the goal, with a classical planner.</div></div>
       <div class="formal-row"><span class="formal-key">Succeed</span>
-        <div>when the robot, driven in the real scene geometry, stops within 0.8&nbsp;m of the goal object. We also measure path efficiency and collisions.</div></div>
+        <div>when the robot, driving in the real scene, stops within 0.8&nbsp;m of the goal object.</div></div>
     </div>
     <p class="table-note">Depth, poses and maps from the simulator are used only as training targets, never as inputs. Planning is classical and has no
       parameters: with a perfect map it gives exactly the ground-truth cost-to-go, so everything that has to be learned is in the map.</p>
@@ -115,7 +104,6 @@
       <p>Overview figure coming soon</p>
     </div>
     <div class="content has-text-justified">
-      <p>Treat the model as a black box. Nine frames and a goal pixel go in; a top-down map comes out. Inside, the model:</p>
       <ol>
         <li><b>sees the 3D shape of each frame:</b> how far away every part of the image is;</li>
         <li><b>places the frames relative to each other</b>, from the images alone, so that all nine views describe one scene;</li>
@@ -181,50 +169,57 @@
         Nothing carries over from one chunk to the next, so the map only knows what those nine frames saw.</p>
       <ul class="todo-list">
         <li><span class="icon"><i class="far fa-square"></i></span> Place each new chunk's map relative to the previous one. Consecutive chunks share frames, so the model's own predicted poses can chain them, still without odometry.</li>
-        <li><span class="icon"><i class="far fa-square"></i></span> Fuse the overlapping chunk maps into one persistent map, keeping track of how certain each cell is.</li>
-        <li><span class="icon"><i class="far fa-square"></i></span> Carry the goal across chunks as a point in the merged map, so the robot can replan after the goal leaves the camera's view.</li>
-        <li><span class="icon"><i class="far fa-square"></i></span> Replan as each new chunk arrives, instead of planning once from the first frame.</li>
       </ul>
     </div>
   </div>
 </section>
 
-<!-- Final: RGB-only navigation to a goal object (mvctg) -->
-<section class="section" id="final">
+<!-- Dataset -->
+<section class="section alt" id="dataset">
   <div class="container is-max-desktop">
-    <p class="update-tag">Final update &middot; December 2026</p>
-    <h2 class="title is-3">From nine RGB frames to a navigable map: driving to a goal object</h2>
-    <div class="content has-text-justified">
-      <p>After the mid evaluation we went back to the problem statement. The robot gets a short burst of <b>RGB frames</b> as it moves (nine views),
-        and a <b>goal pixel</b> clicked on an object in the last one. From these alone it must build a bird's-eye-view map, plan a path to the object
-        and drive there. At test time it has no depth sensor, no camera poses, no odometry and no pre-built map. The method also uses <b>no motion model</b>:
-        nothing about how this robot moves, so the same network works for any platform that carries the camera.</p>
-      <p>Our earlier learned models (Lift-Splat, U-Net, Depth Anything 3) predicted a map from one frame and fused it with exact odometry. That is a different problem,
-        and those results have been removed from this page. Everything below is new.</p>
+    <h2 class="title is-3">Dataset</h2>
+    <div class="content">
+      <ul>
+        <li><b>Source:</b> a robot driven through annotated HM3D houses in Habitat, cut into 9-frame chunks with a goal object visible in the last frame.
+          1,794 training chunks from 28 houses, 261 validation chunks from 4, and <b>150 test chunks from 4 houses never seen in training</b> (00800, 00802, 00803, 00808).</li>
+        <li><b>Camera motion within a chunk:</b> the camera travels a median 1.6&nbsp;m (10&ndash;90%: 1.3&ndash;1.9&nbsp;m) over the 9 frames and turns a median 30&deg; (0&ndash;63&deg;, up to 90&deg;).</li>
+        <li><b>Distance to the goal (test):</b> the object is a median 3.3&nbsp;m (2.3&ndash;5.1&nbsp;m, up to 7.3&nbsp;m) from the robot's start, and 2.8&nbsp;m (1.8&ndash;4.6&nbsp;m) of shortest path from the area around it.</li>
+      </ul>
     </div>
+  </div>
+</section>
 
+<!-- Evaluation -->
+<section class="section" id="evaluation">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Evaluation setting</h2>
+    <div class="content">
+      <ul>
+        <li><b>Episodes:</b> each test chunk is one episode in Habitat. The robot (radius 0.2&nbsp;m, height 1.0&nbsp;m) starts at the pose of the first frame, where the map is anchored, and plans once on its map.</li>
+        <li><b>Controller:</b> a waypoint follower drives the planned path in 5&nbsp;cm forward steps and 2.5&deg; turns, aiming at a point 0.25&nbsp;m ahead on the path, and calls STOP at its end.
+          The episode also ends after 20 blocked steps in a row, or when its step budget runs out.</li>
+        <li><b>Localization:</b> ideal. While driving, the follower reads the robot's true pose from the simulator. (The map itself is built without any pose input.)</li>
+        <li><b>Metrics:</b> success means STOP within 0.8&nbsp;m of the goal object's real footprint. SPL weights success by path efficiency (shortest path length over driven length).
+          A collision is a blocked step: the robot pushes into geometry and does not move.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- Architecture -->
+<section class="section alt" id="architecture">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Current architecture</h2>
     <div class="columns">
-      <div class="column">
-        <div class="content">
-          <ul>
-            <li><b>Input:</b> 9 RGB views (640&times;480, 90&deg; HFOV, camera 0.88&nbsp;m high, level) from a short traversal, plus one goal pixel on an object in view 9.</li>
-            <li><b>Output:</b> occupancy (free / occupied / unknown) and the goal object's footprint on a 12.8&nbsp;&times;&nbsp;12.8&nbsp;m grid at 5&nbsp;cm, anchored at the robot's pose at view 1 (9.6&nbsp;m ahead, 3.2&nbsp;m behind, 6.4&nbsp;m to each side).</li>
-            <li><b>Planning:</b> a classical planner turns the two maps into a cost-to-go field and a path. A perfect map gives exactly the ground-truth cost-to-go.</li>
-          </ul>
-        </div>
-      </div>
-      <div class="column">
-        <div class="content">
-          <ul>
-            <li><b>Data:</b> a robot driven through annotated HM3D scenes in Habitat, cut into 9-frame chunks; the goal is an object visible in the last frame.
-              Train: 1,794 chunks from 28 scenes. Validation: 261 chunks from 4 scenes. <b>Test: 150 chunks from 4 scenes</b> (00800, 00802, 00803, 00808) that training never sees.</li>
-            <li><b>Supervision only:</b> depth, poses and maps from the simulator are training targets, never inputs.</li>
-          </ul>
-        </div>
-      </div>
+      <div class="column"><div class="content"><p class="arch-label"><b>Inputs</b></p><ul>
+        <li>9 RGB frames (240&times;320)</li><li>a goal pixel on the last frame</li></ul></div></div>
+      <div class="column"><div class="content"><p class="arch-label"><b>Predicts</b></p><ul>
+        <li>occupancy (free / occupied / unknown)</li><li>the goal object's footprint</li>
+        <li>on the way: depth for every frame and the camera pose of every frame</li></ul></div></div>
+      <div class="column"><div class="content"><p class="arch-label"><b>Assumed given</b></p><ul>
+        <li>camera intrinsics</li><li>camera height (0.88&nbsp;m) and a level camera on a flat floor</li>
+        <li>a pretrained segmenter (SAM) for the goal mask</li></ul></div></div>
     </div>
-
-    <h3 class="title is-4">Architecture</h3>
     <figure class="arch">
       <svg viewBox="0 0 1100 290" role="img" aria-label="Pipeline: nine RGB views and a goal pixel, through a frozen Depth Anything 3 encoder, scale fit, depth, pose and goal-mask heads, lift-splat to BEV, a U-Net, map heads and a classical planner">
         <defs><marker id="ahf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
@@ -261,165 +256,92 @@
         </g>
       </svg>
     </figure>
-    <p class="table-note">Everything after DA3 is trained jointly with one loss, end to end through the bilinear splat. The pose residual and the depth logits start at zero,
-      so training starts from the untrained ("zero-shot") pipeline and refines DA3's estimates. DA3 predicts depth and poses only up to an unknown scale;
-      the scale fit (dashed) recovers it from the one thing we know about the mounting, the camera height, by finding the floor in the lifted points.
-      The planner is not learned: on perfect maps it reproduces the ground-truth cost-to-go exactly, so learning goes where the errors are, in the map.</p>
+    <p class="table-note">Everything after the frozen Depth Anything 3 encoder is trained jointly. The scale fit (dashed) turns DA3's scale-free depth and poses into metres
+      using the camera height. The planner has no parameters.</p>
+  </div>
+</section>
 
-    <h3 class="title is-4">Driving in the simulator</h3>
-    <div class="content has-text-justified">
-      <p>Each test chunk becomes one episode in Habitat. The robot starts at view 1's position, plans once on its map, follows the path with the simulator's pose
-        (ideal localization) and calls STOP at the end of the path. <b>Success:</b> STOP within 0.8&nbsp;m of the goal object's real footprint.
-        <b>SPL</b> (success weighted by path length) also penalises detours. A collision is a blocked step: the robot pushes into geometry and does not move.</p>
-    </div>
-    <div class="switcher">
-      <div class="buttons has-addons is-centered">
-        <button class="button is-selected ok" data-src="mvctg/cmp_00800_sam" data-cls="ok" data-note="Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions."><span class="icon"><i class="fas fa-check"></i></span><span>Ours (RGB only)</span></button>
-        <button class="button ok" data-src="mvctg/cmp_00800_gt_visible" data-cls="ok" data-note="The ground-truth visible map: SPL 0.92. Our map is as good as it here."><span class="icon"><i class="fas fa-check"></i></span><span>GT map</span></button>
-        <button class="button fail" data-src="mvctg/cmp_00800_straight" data-cls="fail" data-note="No map, straight at the goal: it hits the wall after 0.8 m and pushes against it for 509 steps."><span class="icon"><i class="fas fa-xmark"></i></span><span>No map</span></button>
-        <button class="button fail" data-src="mvctg/cmp_00800_zeroshot_outff" data-cls="fail" data-note="Zero-shot, before training the front half: the route is right but it stops 1.05 m from the cabinet."><span class="icon"><i class="fas fa-xmark"></i></span><span>Zero-shot</span></button>
-        <button class="button fail" data-src="mvctg/cmp_00800_noscale_median" data-cls="fail" data-note="One global depth scale instead of the per-chunk fit: the map has no path to the goal."><span class="icon"><i class="fas fa-xmark"></i></span><span>No scale fit</span></button>
-      </div>
-      <video poster="static/videos/mvctg/cmp_00800_sam.jpg" autoplay muted loop playsinline><source src="static/videos/mvctg/cmp_00800_sam.mp4" type="video/mp4"></video>
-      <p class="note tag-line ok">Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions.</p>
-    </div>
-    <p class="video-legend">Same test episode (HM3D 00800, goal: cabinet; 4.4&nbsp;m of shortest path to the success region), five maps. Left: the nine input views, then view 9 with the goal pixel and
-      its goal mask. Middle: the map the robot plans on, with the plan. Right: the drive recorded in the simulator, drawn over the true map of the area.
-      The right panel is redrawn from the recorded positions; we did not render the camera during the drive.</p>
-
-    <h3 class="title is-4">Results on the test scenes</h3>
-    <div class="findings columns is-multiline">
-      <div class="column is-half"><div class="finding"><span class="num">0.64 vs 0.78</span><p><b>RGB only, no odometry.</b> Our map reaches SPL 0.64 (success 0.78) in the simulator;
-        planning on the ground-truth visible map reaches 0.78 (success 0.93).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.37</span><p><b>The map is worth it.</b> Driving straight at the goal reaches SPL 0.37, and 57% of those episodes
-        push into an obstacle. With our map, 15% do.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.19&nbsp;&rarr;&nbsp;0.06&nbsp;m</span><p><b>Pose without odometry.</b> Joint training cuts the median camera-position error at view 9 from 0.19&ndash;0.21&nbsp;m (DA3)
-        to 0.06&nbsp;m and the heading error from 2.6&ndash;2.8&deg; to 1.0&ndash;1.3&deg;, from the images alone. Swapping in the true poses then changes nothing (SPL 0.400 vs 0.405, learned mask).</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">+0.18</span><p><b>Training pays.</b> The same pipeline before training the front half (frozen DA3, scale fit, SAM)
-        reaches SPL 0.46; training adds 0.18 [0.11, 0.25].</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.00 / 0.46 / 0.64</span><p><b>The scale fit is essential.</b> Raw DA3 depth (about 0.36&times; metric) gives no path at all;
-        one global scale reaches 0.46; the per-chunk floor fit 0.64.</p></div></div>
-      <div class="column is-half"><div class="finding"><span class="num">0.778 vs 0.784</span><p><b>The back half is not the bottleneck.</b> Fed ground-truth depth, pose and mask, our map
-        network plans as well as the ground-truth map. The 14-point gap is in the front half, and by elimination mostly in depth.</p></div></div>
-    </div>
-
-    <figure class="figure">
-      <img src="static/images/fig_mvctg_spl.png" alt="SPL in the simulator for ground-truth maps, our model and its ablations, with 95% confidence intervals">
-      <figcaption>SPL on the same 150 test episodes for every bar. Grey: ground-truth references. Dark blue: our model. Light blue: ablations of it, without retraining.
-        Red: no map.</figcaption>
+<!-- Predicted vs GT maps -->
+<section class="section" id="maps">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Predicted maps vs ground truth</h2>
+    <figure class="frames-fig">
+      <img src="static/images/fig_pred_vs_gt.png" alt="For four test episodes: the last frame with the goal, ground-truth and predicted occupancy, and ground-truth and predicted cost-to-go with paths" loading="lazy">
+      <figcaption>Four test episodes, one per test house. Occupancy: white free, black occupied, grey unknown, orange the goal footprint.
+        Cost-to-go: dark is close to the goal, grey cannot reach it; magenta outlines the goal region, red is the path from the start (green dot).
+        The ground truth comes from the simulator's depth and poses for the same nine frames; our map comes from the RGB frames alone.</figcaption>
     </figure>
+  </div>
+</section>
 
-    <h4 class="title is-5">Closed loop in the simulator, same 150 test episodes for every row</h4>
+<!-- Results -->
+<section class="section alt" id="results">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Results</h2>
+    <p class="content">Closed loop in the simulator, same 150 test episodes for every row.</p>
     <div class="table-container">
       <table class="table is-fullwidth is-hoverable is-narrow results-table">
         <thead><tr><th>Map</th><th>Depth / pose / goal mask</th><th>Success [95% CI]</th><th>SPL [95% CI]</th><th>SoftSPL</th><th>Safe success</th><th>Episodes with a collision</th></tr></thead>
         <tbody>
           <tr><td>GT amodal map</td><td>simulator</td><td>.953 [.92, .98]</td><td>.804 [.76, .84]</td><td>.816</td><td>.913</td><td>.06</td></tr>
           <tr><td>GT visible map</td><td>simulator</td><td>.933 [.89, .97]</td><td>.784 [.74, .82]</td><td>.819</td><td>.867</td><td>.13</td></tr>
-          <tr><td>Our back half</td><td>GT / GT / GT</td><td>.940 [.90, .97]</td><td>.778 [.74, .82]</td><td>.794</td><td>.880</td><td>.11</td></tr>
-          <tr class="group"><td><b>Ours (full model)</b></td><td>predicted / predicted / SAM</td><td class="best">.780 [.71, .84]</td><td class="best">.637 [.58, .69]</td><td>.758</td><td class="best">.747</td><td>.15</td></tr>
-          <tr><td>Ours</td><td>predicted / predicted / GT</td><td>.780 [.71, .84]</td><td>.643 [.58, .70]</td><td>.784</td><td>.747</td><td>.16</td></tr>
-          <tr><td>Ours</td><td>predicted / predicted / learned</td><td>.507 [.43, .59]</td><td>.405 [.34, .47]</td><td>.681</td><td>.460</td><td>.17</td></tr>
-          <tr><td>Ours</td><td>predicted / GT / learned</td><td>.507 [.43, .59]</td><td>.400 [.34, .47]</td><td>.677</td><td>.473</td><td>.15</td></tr>
-          <tr class="group"><td>Our front half + classical map rule</td><td>predicted / predicted / SAM</td><td>.660 [.58, .73]</td><td>.538 [.47, .60]</td><td>.708</td><td>.620</td><td>.21</td></tr>
-          <tr><td>Ours, one global depth scale</td><td>predicted / predicted / SAM</td><td>.587 [.51, .66]</td><td>.461 [.40, .52]</td><td>.666</td><td>.520</td><td>.23</td></tr>
-          <tr><td>Ours, no scale fit</td><td>predicted / predicted / SAM</td><td>.000</td><td>.000</td><td>.011</td><td>.000</td><td>0</td></tr>
-          <tr class="group"><td>Zero-shot, learned map</td><td>DA3 / DA3 / SAM</td><td>.560 [.48, .64]</td><td>.459 [.39, .52]</td><td>.674</td><td>.513</td><td>.21</td></tr>
-          <tr><td>Zero-shot, classical map rule</td><td>DA3 / DA3 / SAM</td><td>.533 [.45, .61]</td><td>.451 [.38, .52]</td><td>.705</td><td>.500</td><td>.23</td></tr>
+          <tr class="group"><td><b>Ours</b></td><td>predicted / predicted / SAM</td><td class="best">.780 [.71, .84]</td><td class="best">.637 [.58, .69]</td><td>.758</td><td class="best">.747</td><td>.15</td></tr>
+          <tr class="group"><td>Ours before training (zero-shot)</td><td>DA3 / DA3 / SAM</td><td>.560 [.48, .64]</td><td>.459 [.39, .52]</td><td>.674</td><td>.513</td><td>.21</td></tr>
           <tr class="group"><td>No map: straight line to the goal</td><td>SAM goal only</td><td>.440 [.36, .51]</td><td>.366 [.30, .43]</td><td>.591</td><td>.393</td><td>.57</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="table-note">Success radius 0.8&nbsp;m; at 1.0&nbsp;m the ranking is the same (SPL: GT visible map .711, ours .613, our front half + classical rule .516).
-      SoftSPL gives partial credit for progress towards the goal. Safe success: success with no collision. Paired 95% bootstrap differences on the same episodes:
-      ours vs zero-shot +0.178 [+0.111, +0.246]; learned vs classical map on our front half +0.100 [+0.040, +0.166]; ground-truth inputs vs ours +0.140 [+0.089, +0.193].
-      Even the ground-truth map fails 10 of 150 episodes, all in execution: the robot plans once and has no recovery after a blocked step.
-      Our failures (33): 12 stop in the wrong place, 17 get stuck or run out of steps, 4 find no path. Per scene, our SPL at 1&nbsp;m is 0.62 / 0.70 / 0.56 / 0.58 for 00800 / 00802 / 00803 / 00808.
-      The intervals resample episodes from only 4 scenes, and every row is one training seed, so treat differences under about 0.03 as noise.</p>
+  </div>
+</section>
 
-    <figure class="frames-fig">
-      <img src="static/images/fig_mvctg_maps.jpg" alt="Predicted and ground-truth maps and cost-to-go for one chunk from each test scene" loading="lazy">
-      <figcaption><b>What the model predicts</b> (the middle chunk of each test scene, not picked by hand). Columns: view 9 with the goal pixel (star), the ground-truth goal mask (green) and SAM's (red);
-        the BEV input the U-Net sees, built from predicted depth and poses (red: obstacle-height points, green: floor, blue: free-space rays, yellow: goal);
-        the ground-truth visible occupancy and the predicted occupancy (white free, black occupied, grey unknown; red: goal footprint, orange: predicted camera path);
-        the ground-truth cost-to-go and the planner's cost-to-go on the predicted maps, with the path. Rows 1 and 2 succeed. In row 3 the plan ends 0.61&nbsp;m from the goal region;
-        in row 4 the lifted goal breaks into scattered pieces and the plan ends 1.28&nbsp;m away (scored offline on the dataset's maps).</figcaption>
-    </figure>
-
-    <h3 class="title is-4">How we got there</h3>
-    <div class="content has-text-justified">
-      <p>We built the system back to front, replacing one ground-truth input at a time, so every step could be checked against an upper bound.
-        These steps are scored offline on the dataset's own maps (safe success: the planned path reaches the goal region and crosses no real obstacle), on the same 150 test chunks.</p>
-    </div>
-    <div class="columns">
-      <div class="column">
-        <h4 class="title is-6">1. Classical mapping breaks on depth noise</h4>
-        <div class="content has-text-justified"><p>Lift ground-truth depth with ground-truth poses, threshold the points into a map and plan: 0.99 safe success.
-          Under realistic depth noise it falls to 0.19. A relative depth error <i>e</i> lifts a floor point by about <i>e</i>&nbsp;&times;&nbsp;0.88&nbsp;m, so at 10% the floor
-          crosses into the obstacle band and doorways close.</p></div>
-        <h4 class="title is-6">2. A learned map survives it</h4>
-        <div class="content has-text-justified"><p>A U-Net trained on noisy lifted evidence keeps the planner classical but cleans the map. Each scene scored by a model that never saw it:</p></div>
-        <table class="table is-fullwidth is-narrow results-table">
-          <thead><tr><th>Depth noise</th><th>Learned map</th><th>Best classical rule</th></tr></thead>
-          <tbody>
-            <tr><td>none</td><td>.967</td><td>.973</td></tr>
-            <tr><td>mild</td><td class="best">.887</td><td>.647</td></tr>
-            <tr><td>realistic</td><td class="best">.567</td><td>.293</td></tr>
-            <tr><td>heavy</td><td class="best">.300</td><td>.160</td></tr>
-          </tbody>
-        </table>
-        <p class="table-note">Gaps +0.24, +0.27 and +0.14, all with 95% intervals above zero. Its first version erased real obstacles (16% of paths went through them);
-          a penalty on predicting "free" over an occupied cell brought that to 3% at the same success.</p>
+<!-- Demos -->
+<section class="section" id="demos">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Demos</h2>
+    <div class="switcher">
+      <div class="buttons has-addons is-centered">
+        <button class="button is-selected ok" data-src="demos/cmp_00800_sam" data-cls="ok" data-note="Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions."><span class="icon"><i class="fas fa-check"></i></span><span>Ours (RGB only)</span></button>
+        <button class="button ok" data-src="demos/cmp_00800_gt_visible" data-cls="ok" data-note="The ground-truth visible map: SPL 0.92."><span class="icon"><i class="fas fa-check"></i></span><span>GT map</span></button>
+        <button class="button fail" data-src="demos/cmp_00800_straight" data-cls="fail" data-note="No map, straight at the goal: it hits the wall after 0.8 m and pushes against it for 509 steps."><span class="icon"><i class="fas fa-xmark"></i></span><span>No map</span></button>
+        <button class="button fail" data-src="demos/cmp_00800_zeroshot_outff" data-cls="fail" data-note="Before training (zero-shot): the route is right but it stops 1.05 m from the cabinet."><span class="icon"><i class="fas fa-xmark"></i></span><span>Zero-shot</span></button>
       </div>
-      <div class="column">
-        <h4 class="title is-6">3. Real predicted depth: the error is the scale</h4>
-        <div class="content has-text-justified"><p>On our frames, Depth Anything 3 puts 16% of floor points at obstacle height, mostly because its metric scale is off per chunk.
-          Fitting the floor plane with the known camera height brings that to 4.2%, the same as an oracle scale, and makes the relative-depth DA3-Small usable.</p></div>
-        <h4 class="title is-6">4. Swap in one predicted input at a time</h4>
-        <table class="table is-fullwidth is-narrow results-table">
-          <thead><tr><th>Depth / pose / goal mask</th><th>Safe success</th></tr></thead>
-          <tbody>
-            <tr><td>GT / GT / GT</td><td>.967</td></tr>
-            <tr><td>GT / GT / SAM</td><td>.913</td></tr>
-            <tr><td>DA3 + scale fit / GT / GT</td><td>.787</td></tr>
-            <tr><td>GT / DA3 / GT</td><td>.687</td></tr>
-            <tr><td>DA3 / DA3 / SAM (zero-shot)</td><td>.567</td></tr>
-            <tr class="group"><td>Trained, learned mask</td><td>.513</td></tr>
-            <tr><td>Trained, GT mask</td><td>.807</td></tr>
-            <tr><td><b>Trained, SAM mask</b></td><td class="best">.780</td></tr>
-          </tbody>
-        </table>
-        <p class="table-note">Zero-shot, predicted pose cost the most (28 points alone): DA3 rotates the whole short trajectory by a few degrees.
-          Joint training fixed pose, which exposed the learned 30&times;40 goal mask as the next bottleneck; SAM, prompted with the same pixel, closes it (validation: .544 &rarr; .751).
-          Rebuilding the trajectory from a forward-and-turn motion model halved the pose error too, but we rejected it to keep the method free of motion models.</p>
-      </div>
+      <video poster="static/videos/demos/cmp_00800_sam.jpg" autoplay muted loop playsinline><source src="static/videos/demos/cmp_00800_sam.mp4" type="video/mp4"></video>
+      <p class="note tag-line ok">Ours, RGB only: reaches the cabinet, SPL 0.93, no collisions.</p>
     </div>
+    <p class="video-legend">One test episode (house 00800, goal: cabinet), four maps. Left: the nine input frames, then the last one with the goal pixel and its mask.
+      Middle: the map the robot plans on, with the plan. Right: the drive recorded in the simulator, over the true map of the area.</p>
 
-    <h3 class="title is-4">More episodes</h3>
+    <h3 class="title is-4">Successes</h3>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mvctg/ok_00808_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00808_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, goal: door, 4.8 m: SPL 0.89</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/ok_00802_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00802_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, goal: door, 4.2 m: SPL 0.88</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/ok_00803_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00803_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, goal: sewing machine, 4.0 m: SPL 0.94</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/ok_00802b_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/ok_00802b_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, goal: closet door, 4.1 m: SPL 0.88</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_002_024_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_002_024_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, door, 4.2 m: SPL 0.88</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, armchair, 4.4 m: SPL 0.95</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, painting, 4.4 m: SPL 0.94</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, wardrobe, 3.8 m: SPL 0.96</p></div>
     </div>
-    <p class="tab-caption">All four are episodes where driving straight at the goal fails; distances are shortest-path lengths to the goal region.</p>
-
     <h3 class="title is-4">Failures</h3>
-    <div class="content has-text-justified">
-      <p>Four of our 33 test failures, one of each kind: a goal footprint placed short of the object, a missed obstacle, a map with no path, and a goal mask that spills over the scene.</p>
-    </div>
+    <p class="content">None of these is caused by the goal mask: SAM's mask matches the true object in each (IoU 0.89&ndash;0.98).
+      The robot pushes into an obstacle the map missed, stops short because the footprint landed in front of the object, or reaches the object with the end of its path inside a wall and never calls STOP.</p>
     <div class="columns is-multiline video-grid">
-      <div class="column is-half"><video poster="static/videos/mvctg/fail_short_00800_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_short_00800_sam.mp4" type="video/mp4"></video><p class="video-label fail">Armchair: the footprint lands short; stops 1.27 m away</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/fail_stuck_00800_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_stuck_00800_sam.mp4" type="video/mp4"></video><p class="video-label fail">Cabinet: a missed obstacle, 425 blocked steps, 0.82 m from the object</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/fail_nopath_00808_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_nopath_00808_sam.mp4" type="video/mp4"></video><p class="video-label fail">Nightstand: the predicted map has no path</p></div>
-      <div class="column is-half"><video poster="static/videos/mvctg/fail_far_00803_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/mvctg/fail_far_00803_sam.mp4" type="video/mp4"></video><p class="video-label fail">Entrance arch: SAM's mask spills over the wall; the plan runs into it</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_004_012_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_004_012_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, cabinet: 425 blocked steps, 0.8 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_001_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_001_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, tv: stops 1.1 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00803, radiator: 246 blocked steps, 0.2 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00808, bed: 443 blocked steps, 3.5 m from the object</p></div>
     </div>
+    <div class="has-text-centered" style="margin-top:1.2rem">
+      <a href="demos.html" class="button is-link is-rounded"><span class="icon"><i class="fas fa-film"></i></span>
+        <span>All demos: 19 successes, 12 failures</span></a>
+    </div>
+  </div>
+</section>
 
-    <h3 class="title is-4">Limitations and next steps</h3>
+<!-- Limitations -->
+<section class="section alt" id="limitations">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">Limitations and next steps</h2>
     <div class="columns">
       <div class="column">
         <div class="content"><ul>
-          <li><b>Depth is the remaining gap.</b> Ground-truth inputs close the 14 SPL points; mask and pose alone do not. A ground-truth-depth-only run will confirm it.</li>
+          <li><b>Depth is the remaining gap.</b> Fed ground-truth depth, pose and goal mask, our map network plans as well as the ground-truth map (SPL 0.78 vs 0.78); a ground-truth goal mask or pose alone barely helps. A ground-truth-depth-only run will confirm it.</li>
           <li><b>Plan once, no recovery.</b> One plan per episode and no recovery after a blocked step; this costs even the ground-truth map 10 episodes.</li>
           <li><b>Replanning</b> needs the goal to stay in view, or a model that carries the goal as a point in the map across new views.</li>
         </ul></div>
@@ -435,7 +357,7 @@
   </div>
 </section>
 
-<section class="section alt" id="cite">
+<section class="section" id="cite">
   <div class="container is-max-desktop content">
     <h2 class="title is-4">Cite</h2>
     <pre><code>@misc{rungta2026beverage,

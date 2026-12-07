@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BEVerage: which bird's-eye-view map should a single-camera indoor robot predict? From nine RGB frames and a goal pixel, with no depth, odometry or prior map, predict a bird's-eye-view map and plan a path to the goal object; evaluated in Habitat on HM3D.">
+  <meta name="keywords" content="BEV, bird's-eye view, monocular, indoor navigation, local planning, Habitat, HM3D">
+  <title>BEVerage: all demos</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Castoro&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.4/css/academicons.min.css">
+  <link rel="stylesheet" href="static/css/index.css?v=4">
+  <link rel="icon" href="static/images/favicon.svg">
+</head>
+<body>
+<section class="section">
+  <div class="container is-max-desktop">
+    <p><a href="index.html#demos">&larr; Back to the project page</a></p>
+    <h1 class="title is-2"><span class="brand">BEVerage</span>: all demos</h1>
+    <div class="content has-text-justified">
+      <p>Test episodes in four houses never seen in training. In each video: the nine input frames and the goal pixel (left), the map the robot plans on with its plan (middle),
+        and the drive recorded in the simulator over the true map (right). Successes: up to five per house with a safe success and at least 2&nbsp;m of path, one per object type.
+        Failures: every failure with at least 1&nbsp;m of path whose SAM goal mask matches the true object (IoU &ge; 0.5), so the cause is the map or the drive, not the mask.</p>
+    </div>
+    <h2 class="title is-3">Successes (19)</h2>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_005_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_005_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, cabinet, 4.4 m: SPL 0.93</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, wardrobe, 3.8 m: SPL 0.96</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_001_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_001_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, door, 3.1 m: SPL 0.98</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_006_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_006_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, tv, 2.6 m: SPL 0.87</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_003_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_003_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00800, dishwasher, 2.6 m: SPL 0.91</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_002_024_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_002_024_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, door, 4.2 m: SPL 0.88</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_000_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_000_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, closet door, 4.1 m: SPL 0.88</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_004_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_004_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, garage door, 2.5 m: SPL 0.97</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_005_012_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_005_012_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, cabinet, 2.5 m: SPL 0.94</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_004_024_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_004_024_sam.mp4" type="video/mp4"></video><p class="video-label ok">00802, car, 2.4 m: SPL 0.96</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, armchair, 4.4 m: SPL 0.95</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_003_018_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_003_018_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, arch, 3.2 m: SPL 0.91</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_002_042_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_002_042_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, door, 2.8 m: SPL 0.86</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_001_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_001_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, table, 2.6 m: SPL 0.96</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_004_030_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_004_030_sam.mp4" type="video/mp4"></video><p class="video-label ok">00803, exhibition panel, 2.2 m: SPL 0.90</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_036_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_036_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, painting, 4.4 m: SPL 0.94</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_001_018_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_001_018_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, cabinet, 3.4 m: SPL 0.93</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_006_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_006_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, chair, 2.7 m: SPL 0.96</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_002_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_002_000_sam.mp4" type="video/mp4"></video><p class="video-label ok">00808, stool, 2.3 m: SPL 0.78</p></div>
+    </div>
+    <h2 class="title is-3">Failures (12)</h2>
+    <div class="columns is-multiline video-grid">
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_000_042_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_000_042_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, pillow: no path on the predicted map</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_001_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_001_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, tv: stops 1.1 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_002_012_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_002_012_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, curtain: stops 0.9 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00800_ep_004_012_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00800_ep_004_012_sam.mp4" type="video/mp4"></video><p class="video-label fail">00800, cabinet: 425 blocked steps, 0.8 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_001_024_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_001_024_sam.mp4" type="video/mp4"></video><p class="video-label fail">00802, armchair: stops 0.9 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00802_ep_001_048_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00802_ep_001_048_sam.mp4" type="video/mp4"></video><p class="video-label fail">00802, dishwasher: stuck against an obstacle 2.1 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_000_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_000_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00803, radiator: 246 blocked steps, 0.2 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_000_006_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_000_006_sam.mp4" type="video/mp4"></video><p class="video-label fail">00803, radiator: 280 blocked steps, 0.2 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00803_ep_003_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00803_ep_003_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00803, armchair: 295 blocked steps, 2.0 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_000_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_000_sam.mp4" type="video/mp4"></video><p class="video-label fail">00808, bed: 443 blocked steps, 3.5 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_042_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_042_sam.mp4" type="video/mp4"></video><p class="video-label fail">00808, door: stuck against an obstacle 0.7 m from the object</p></div>
+      <div class="column is-half"><video poster="static/videos/demos/00808_ep_005_048_sam.jpg" controls muted loop playsinline preload="none"><source src="static/videos/demos/00808_ep_005_048_sam.mp4" type="video/mp4"></video><p class="video-label fail">00808, plant: stuck against an obstacle 4.5 m from the object</p></div>
+    </div>
+  </div>
+</section>
+<script>
+  (function () {
+    // A switcher: buttons swap the one video (and its note) between clips of the same episode.
+    document.querySelectorAll(".switcher").forEach(function (sw) {
+      var video = sw.querySelector("video"), note = sw.querySelector(".note");
+      sw.querySelectorAll(".buttons .button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          sw.querySelectorAll(".buttons .button").forEach(function (o) { o.classList.remove("is-selected"); });
+          b.classList.add("is-selected");
+          var s = b.getAttribute("data-src");
+          video.poster = "static/videos/" + s + ".jpg";
+          video.src = "static/videos/" + s + ".mp4";
+          video.play();
+          note.className = "note tag-line " + (b.getAttribute("data-cls") || "");
+          note.innerHTML = b.getAttribute("data-note");
+        });
+      });
+    });
+
+    // Tabs of the "More videos" section: show one panel, play only its video.
+    var tabs = document.querySelectorAll(".more-tabs li");
+    function show(id) {
+      tabs.forEach(function (t) { t.classList.toggle("is-active", t.getAttribute("data-tab") === id); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) {
+        var on = p.id === id, v = p.querySelector("video");
+        p.style.display = on ? "" : "none";
+        if (on) { v.play(); } else { v.pause(); }
+      });
+    }
+    tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.getAttribute("data-tab")); }); });
+    show("t-all");
+  })();
+</script>
+</body>
+</html>
