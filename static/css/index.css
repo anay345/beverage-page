@@ -106,3 +106,7 @@ pre { font-size: 0.85rem; }
 .todo-list { list-style: none !important; margin-left: 0 !important; }
 .todo-list li { display: flex; gap: 0.5rem; align-items: flex-start; margin-bottom: 0.4rem; }
 .todo-list .icon { color: #8c959f; margin-top: 0.1rem; }
+
+/* Wide figures and videos */
+.wide-fig img { width: 100%; max-width: none; height: auto; display: block; margin: 0 auto; }
+.wide-video { width: 100%; display: block; border-radius: 6px; margin-top: 0.8rem; }

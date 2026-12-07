@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.4/css/academicons.min.css">
-  <link rel="stylesheet" href="static/css/index.css?v=4">
+  <link rel="stylesheet" href="static/css/index.css?v=5">
   <link rel="icon" href="static/images/favicon.svg">
 </head>
 <body>
@@ -30,18 +30,6 @@
       </div>
 
       <div class="publication-links">
-        <a href="#problem" class="button is-dark is-rounded">
-          <span class="icon"><i class="fas fa-bullseye"></i></span><span>Problem</span>
-        </a>
-        <a href="#signals" class="button is-dark is-rounded">
-          <span class="icon"><i class="fas fa-layer-group"></i></span><span>Training signals</span>
-        </a>
-        <a href="#results" class="button is-dark is-rounded">
-          <span class="icon"><i class="fas fa-chart-line"></i></span><span>Results</span>
-        </a>
-        <a href="static/pdf/BEVerage_Mid_Submission.pdf" class="button is-dark is-rounded">
-          <span class="icon"><i class="fas fa-file-pdf"></i></span><span>Mid report</span>
-        </a>
         <span class="button is-dark is-rounded" disabled title="The code repository is private for now">
           <span class="icon"><i class="fab fa-github"></i></span><span>Code (coming soon)</span>
         </span>
@@ -74,9 +62,9 @@
 <section class="section alt" id="problem">
   <div class="container is-max-desktop">
     <h2 class="title is-3">Problem statement</h2>
-    <figure class="figure">
+    <figure class="figure wide-fig">
       <img src="static/images/signals/input_frames.jpg" alt="Nine consecutive RGB frames from the robot's camera; the goal pixel is marked on the last frame">
-      <figcaption>The whole input for one episode: nine RGB frames from the robot's camera as it moves (HM3D test scene 00800), and one goal pixel (yellow) on the object to reach, a cabinet, in the last frame.</figcaption>
+      <figcaption>The whole input for one episode: nine RGB frames from the robot's camera as it moves (HM3D test scene 00800), and one goal pixel (yellow star, frame 9) on the object to reach, a cabinet.</figcaption>
     </figure>
     <div class="formal">
       <div class="formal-row"><span class="formal-key">Given</span>
@@ -99,10 +87,9 @@
 <section class="section" id="overview">
   <div class="container is-max-desktop">
     <h2 class="title is-3">Our approach at a glance</h2>
-    <div class="placeholder-fig" role="img" aria-label="Overview figure (placeholder)">
-      <span class="icon is-large"><i class="fas fa-image fa-2x"></i></span>
-      <p>Overview figure coming soon</p>
-    </div>
+    <figure class="figure wide-fig">
+      <img src="static/images/black_box.png" alt="Nine RGB frames and a goal pixel go into our model, which outputs a cost-to-go map with a planned path that the robot follows to the goal">
+    </figure>
     <div class="content has-text-justified">
       <ol>
         <li><b>sees the 3D shape of each frame:</b> how far away every part of the image is;</li>
@@ -186,6 +173,10 @@
         <li><b>Distance to the goal (test):</b> the object is a median 3.3&nbsp;m (2.3&ndash;5.1&nbsp;m, up to 7.3&nbsp;m) from the robot's start, and 2.8&nbsp;m (1.8&ndash;4.6&nbsp;m) of shortest path from the area around it.</li>
       </ul>
     </div>
+    <video class="wide-video" poster="static/videos/dataset.jpg" autoplay muted loop playsinline controls><source src="static/videos/dataset.mp4" type="video/mp4"></video>
+    <p class="video-legend">Two chunks from the dataset. As the camera moves through the nine frames (left), the ground-truth visible occupancy map (right) fills in with the cells
+      that frame's depth sees; the blue line is the camera's path, the cyan lines its field of view. At frame 9 the goal object is highlighted: its mask in the image,
+      its footprint (red) and the goal region around it (magenta) on the map. This map is the training target; depth is used only to build it.</p>
   </div>
 </section>
 
@@ -258,6 +249,14 @@
     </figure>
     <p class="table-note">Everything after the frozen Depth Anything 3 encoder is trained jointly. The scale fit (dashed) turns DA3's scale-free depth and poses into metres
       using the camera height. The planner has no parameters.</p>
+    <div class="content">
+      <p class="arch-label"><b>Training</b></p>
+      <ul>
+        <li><b>Model size:</b> 7.1M trainable parameters; the Depth Anything 3 Small encoder (34.3M) stays frozen.</li>
+        <li><b>Schedule:</b> 30 epochs over the 1,794 training chunks, batch size 2, AdamW with a cosine schedule, mixed precision. About 8 minutes per epoch, <b>about 4 hours in total</b>.</li>
+        <li><b>Hardware:</b> one laptop: NVIDIA GeForce RTX 4060 Laptop GPU (8 GB), Intel Core i7-12650H, 16 GB RAM.</li>
+      </ul>
+    </div>
   </div>
 </section>
 
