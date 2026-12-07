@@ -78,3 +78,31 @@ pre { font-size: 0.85rem; }
 .frames-fig { margin: 1.5rem 0 0.5rem; }
 .frames-fig img { width: 100%; height: auto; border-radius: 6px; display: block; }
 .frames-fig figcaption { font-size: 0.9rem; color: #57606a; margin-top: 0.5rem; text-align: justify; }
+
+/* Problem statement */
+.formal { border: 1px solid #d0d7de; border-radius: 6px; margin: 1.2rem 0 0.6rem; background: #fff; }
+.formal-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 1rem; padding: 0.75rem 1rem; border-top: 1px solid #eaeef2; }
+.formal-row:first-child { border-top: none; }
+.formal-key { font-weight: 700; color: #0550ae; }
+.formal ul { margin: 0.2rem 0 0 1.1rem; list-style: disc; }
+@media (max-width: 600px) { .formal-row { grid-template-columns: 1fr; gap: 0.2rem; } }
+
+/* Overview placeholder */
+.placeholder-fig { border: 2px dashed #8c959f; border-radius: 8px; background: #f6f8fa; color: #57606a; text-align: center;
+  padding: 4.5rem 1rem; margin: 0.5rem 0 1.5rem; }
+.placeholder-fig p { margin-top: 0.5rem; font-weight: 600; }
+
+/* Training signals */
+.signal { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 0.9rem; height: 100%; }
+.signal.current { border: 2px solid #1a7f37; }
+.signal img { display: block; width: 100%; height: 260px; object-fit: contain; margin-bottom: 0.7rem; }
+.signal h4 { margin-bottom: 0.4rem !important; }
+.signal p { font-size: 0.93rem; color: #424a53; }
+.signal-tag { font-family: 'Noto Sans', sans-serif; font-size: 0.72rem; font-weight: 600; vertical-align: middle; margin-left: 0.4rem;
+  padding: 0.1rem 0.55rem; border-radius: 999px; background: #eaeef2; color: #57606a; }
+.signal-tag.current-tag { background: #dafbe1; color: #1a7f37; }
+
+/* To do */
+.todo-list { list-style: none !important; margin-left: 0 !important; }
+.todo-list li { display: flex; gap: 0.5rem; align-items: flex-start; margin-bottom: 0.4rem; }
+.todo-list .icon { color: #8c959f; margin-top: 0.1rem; }
